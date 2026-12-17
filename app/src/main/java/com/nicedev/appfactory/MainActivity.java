@@ -244,11 +244,12 @@ public class MainActivity extends Activity {
         toolsParams.topMargin = dp(24);
         content.addView(toolsTitle, toolsParams);
 
-        addWorkspaceTool(content, "✦  AI Architect", "Describe your idea and plan app screens and features.", "AI planning tools are the next implementation stage.");
-        addWorkspaceTool(content, "▦  Visual Designer", "Plan screens, layouts and reusable UI components.", "Visual Designer workspace is being built.");
-        addWorkspaceTool(content, "{ }  Code Studio", "Work with native Android source files.", "Professional code editor is the next implementation stage.");
-        addWorkspaceTool(content, "▶  Local Build Engine", "Prepare and build an installable Android APK on this device.", "Local build engine is not available yet; this screen does not claim an APK has been built.");
-        addWorkspaceTool(content, "✓  Test & Repair", "Run checks and diagnose project or build errors.", "Automated testing and repair tools are planned.");
+        addActionTool(content, "✦  AI Architect", "Describe your app idea, users, screens and core features.", () -> openArchitect(projectName));
+        addActionTool(content, "▦  Visual Designer", "Add native UI components to your screen blueprint.", () -> openDesigner(projectName));
+        addActionTool(content, "{ }  Code Studio", "Edit and save the generated native Java activity source.", () -> openCodeStudio(projectName));
+        addActionTool(content, "▤  Data & Logic Studio", "Define app data fields and workflow rules.", () -> openDataStudio(projectName));
+        addActionTool(content, "✓  Test & Repair", "Run local structural checks on the saved project blueprint and source.", () -> runProjectChecks(projectName));
+        addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", () -> showBuildStatus());
 
         TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
@@ -282,6 +283,157 @@ public class MainActivity extends Activity {
         card.addView(valueView, vp);
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.topMargin = dp(12);
+        parent.addView(card, cp);
+    }
+
+
+    private String dataKey(String project, String suffix) {
+        return "project_" + safePackagePart(project) + "_" + suffix;
+    }
+
+    private String loadData(String project, String suffix, String fallback) {
+        return preferences.getString(dataKey(project, suffix), fallback);
+    }
+
+    private void saveData(String project, String suffix, String value) {
+        preferences.edit().putString(dataKey(project, suffix), value).apply();
+    }
+
+    private EditText editor(String hint, String value, int lines) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setText(value);
+        e.setGravity(Gravity.TOP | Gravity.START);
+        e.setMinLines(lines);
+        e.setTextSize(14);
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return e;
+    }
+
+    private void openArchitect(String project) {
+        LinearLayout box = vertical();
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+        EditText brief = editor("What should this app do?", loadData(project, "brief", ""), 5);
+        EditText screens = editor("Screens (one per line):\nHome\nSettings", loadData(project, "screens", "Home\nSettings"), 4);
+        EditText features = editor("Core features (one per line)", loadData(project, "features", ""), 4);
+        box.addView(text("APP IDEA & REQUIREMENTS", 11, accent, true));
+        box.addView(brief);
+        box.addView(text("SCREEN PLAN", 11, accent, true));
+        box.addView(screens);
+        box.addView(text("FEATURE PLAN", 11, accent, true));
+        box.addView(features);
+        new AlertDialog.Builder(this).setTitle("AI Architect · Project brief").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save plan", (d,w) -> {
+                saveData(project, "brief", brief.getText().toString());
+                saveData(project, "screens", screens.getText().toString());
+                saveData(project, "features", features.getText().toString());
+                toast("Project plan saved on this device.");
+            }).show();
+    }
+
+    private void openDesigner(String project) {
+        final String[] components = {"Text", "Button", "Text input", "Image", "Vertical container", "Horizontal container"};
+        JSONArray current;
+        try { current = new JSONArray(loadData(project, "design", "[]")); }
+        catch (JSONException e) { current = new JSONArray(); }
+        final JSONArray design = current;
+        String[] existing = new String[design.length()];
+        for (int i=0;i<design.length();i++) existing[i] = design.optString(i);
+        LinearLayout panel = vertical();
+        panel.setPadding(dp(18), dp(8), dp(18), 0);
+        panel.addView(text("SCREEN COMPONENTS", 11, accent, true));
+        TextView list = text(existing.length == 0 ? "No components yet." : android.text.TextUtils.join("\n", existing), 14, ink, false);
+        list.setPadding(0, dp(8), 0, dp(12));
+        panel.addView(list);
+        new AlertDialog.Builder(this).setTitle("Visual Designer · Native layout")
+            .setItems(components, (d,which) -> {
+                design.put(components[which]);
+                saveData(project, "design", design.toString());
+                openDesigner(project);
+            }).setView(panel).setNeutralButton("Clear all", (d,w) -> {
+                saveData(project, "design", "[]");
+                openDesigner(project);
+            }).setNegativeButton("Close", null).show();
+    }
+
+    private String defaultSource(String project) {
+        JSONObject p = findProject(project);
+        String pkg = p == null ? "com.example.myapp" : p.optString("packageName", "com.example.myapp");
+        return "package " + pkg + ";\n\nimport android.app.Activity;\nimport android.os.Bundle;\nimport android.widget.TextView;\n\npublic class MainActivity extends Activity {\n    @Override public void onCreate(Bundle state) {\n        super.onCreate(state);\n        TextView title = new TextView(this);\n        title.setText(\"" + project.replace("\\","").replace("\"","") + "\\nWelcome to your app!\");\n        title.setTextSize(24);\n        setContentView(title);\n    }\n}\n";
+    }
+
+    private void openCodeStudio(String project) {
+        String saved = loadData(project, "source", defaultSource(project));
+        EditText source = editor("MainActivity.java", saved, 18);
+        source.setTypeface(Typeface.MONOSPACE);
+        LinearLayout box = vertical();
+        box.setPadding(dp(16), dp(6), dp(16), 0);
+        box.addView(text("MainActivity.java  ·  Java source", 12, accent, true));
+        box.addView(source, new LinearLayout.LayoutParams(-1, dp(390)));
+        new AlertDialog.Builder(this).setTitle("Code Studio")
+            .setView(box).setNegativeButton("Close", null).setPositiveButton("Save source", (d,w) -> {
+                saveData(project, "source", source.getText().toString());
+                toast("Java source saved.");
+            }).show();
+    }
+
+    private void openDataStudio(String project) {
+        LinearLayout box = vertical();
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+        EditText schema = editor("Data fields, one per line. Example:\nUser.name: text\nOrder.total: number", loadData(project, "schema", ""), 7);
+        EditText rules = editor("Workflow rules, one per line. Example:\nOn Save -> validate required fields", loadData(project, "rules", ""), 6);
+        box.addView(text("DATA SCHEMA", 11, accent, true));
+        box.addView(schema);
+        box.addView(text("WORKFLOW RULES", 11, accent, true));
+        box.addView(rules);
+        new AlertDialog.Builder(this).setTitle("Data & Logic Studio").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save", (d,w) -> {
+                saveData(project, "schema", schema.getText().toString());
+                saveData(project, "rules", rules.getText().toString());
+                toast("Data schema and workflow rules saved.");
+            }).show();
+    }
+
+    private void runProjectChecks(String project) {
+        JSONObject p = findProject(project);
+        String source = loadData(project, "source", defaultSource(project));
+        String brief = loadData(project, "brief", "");
+        String pkg = p == null ? "" : p.optString("packageName", "");
+        StringBuilder report = new StringBuilder();
+        int passed = 0, total = 5;
+        if (p != null) { report.append("✓ Project metadata found\\n"); passed++; } else report.append("✗ Project metadata missing\\n");
+        if (pkg.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) { report.append("✓ Application ID format valid\\n"); passed++; } else report.append("✗ Application ID invalid\\n");
+        if (source.contains("class MainActivity") && source.contains("onCreate")) { report.append("✓ MainActivity structure found\\n"); passed++; } else report.append("✗ MainActivity structure incomplete\\n");
+        if (source.contains("package ")) { report.append("✓ Java package declaration found\\n"); passed++; } else report.append("✗ Java package declaration missing\\n");
+        if (!brief.trim().isEmpty()) { report.append("✓ App brief saved\\n"); passed++; } else report.append("! App brief not written yet\\n");
+        report.append("\\nResult: ").append(passed).append("/").append(total).append(" checks passed.\\nThese are source/metadata checks, not a Java compile or APK test.");
+        new AlertDialog.Builder(this).setTitle("Test & Repair · Check report").setMessage(report.toString()).setPositiveButton("OK", null).show();
+    }
+
+    private void showBuildStatus() {
+        new AlertDialog.Builder(this).setTitle("Local Build Engine")
+            .setMessage("On-device APK compilation is not implemented yet. The current GitHub Actions workflow builds the app in cloud CI; it is not a local phone build. Source and project planning can be saved locally.")
+            .setPositiveButton("OK", null).show();
+    }
+
+    private void toast(String message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private void addActionTool(LinearLayout parent, String title, String description, View.OnClickListener action) {
+        LinearLayout card = vertical();
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackgroundColor(Color.WHITE);
+        card.addView(text(title, 16, ink, true));
+        TextView desc = text(description, 13, muted, false);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+        dp.topMargin = dp(6);
+        card.addView(desc, dp);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(action);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(10);
         parent.addView(card, cp);
     }
 
