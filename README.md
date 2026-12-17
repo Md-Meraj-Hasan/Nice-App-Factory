@@ -43,3 +43,15 @@ Then incrementally implement project generation, editor, visual designer, AI pro
 ## Build environment
 
 The Android app module uses Java 17 and Android Gradle Plugin. A compatible Android SDK and Gradle installation are required to compile. The on-device build engine is a separate milestone and must be validated on real target devices before being advertised as available.
+
+
+## Implemented foundation (current main branch)
+
+- Project creation now includes an app-category choice.
+- Project Manager supports renaming, duplicating, and deleting saved project records.
+- Project metadata and the selected category are stored locally on the device.
+- The Android CI workflow now provisions the Android SDK platform/build-tools without requesting the removed legacy SDK tools package.
+
+## Next implementation blocks
+
+The next major blocks are persistent project source/resource storage, native screen generation, visual component editing with source synchronization, a syntax-aware code editor, AI provider adapters (local/online), data/workflow generation, and a tested on-device toolchain. The current GitHub Actions debug build is a CI validation route, not the on-device build engine.
