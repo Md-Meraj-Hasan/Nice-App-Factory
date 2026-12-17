@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private int ink = Color.rgb(28, 35, 51);
     private int muted = Color.rgb(104, 114, 133);
     private int accent = Color.rgb(91, 76, 232);
+    private int pageBg = Color.rgb(247, 248, 252);
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -51,23 +52,46 @@ public class MainActivity extends Activity {
         return box;
     }
 
+    private LinearLayout page() {
+        LinearLayout page = vertical();
+        page.setPadding(dp(22), dp(24), dp(22), dp(28));
+        page.setBackgroundColor(pageBg);
+        return page;
+    }
+
+    private void addTopBar(LinearLayout page, String title, boolean showBack) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        if (showBack) {
+            Button back = new Button(this);
+            back.setText("‹  Projects");
+            back.setAllCaps(false);
+            back.setTextColor(accent);
+            back.setBackgroundColor(Color.TRANSPARENT);
+            bar.addView(back, new LinearLayout.LayoutParams(-2, dp(48)));
+            back.setOnClickListener(v -> renderHome());
+        }
+        TextView heading = text(title, 18, ink, true);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(0, -2, 1);
+        bar.addView(heading, hp);
+        page.addView(bar);
+    }
+
     private void renderHome() {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        LinearLayout page = vertical();
-        page.setPadding(dp(22), dp(28), dp(22), dp(28));
-        page.setBackgroundColor(Color.rgb(247, 248, 252));
+        LinearLayout content = page();
 
         TextView brand = text("✦ NICE APP FACTORY", 13, accent, true);
-        page.addView(brand);
+        content.addView(brand);
         TextView headline = text("Build your next\nAndroid app.", 30, ink, true);
         LinearLayout.LayoutParams headlineParams = new LinearLayout.LayoutParams(-1, -2);
         headlineParams.topMargin = dp(18);
-        page.addView(headline, headlineParams);
+        content.addView(headline, headlineParams);
         TextView subtitle = text("From an idea to a real native Android project.", 15, muted, false);
         LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
         subParams.topMargin = dp(10);
-        page.addView(subtitle, subParams);
+        content.addView(subtitle, subParams);
 
         Button create = new Button(this);
         create.setText("+   Create new project");
@@ -77,27 +101,27 @@ public class MainActivity extends Activity {
         create.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
         LinearLayout.LayoutParams createParams = new LinearLayout.LayoutParams(-1, dp(56));
         createParams.topMargin = dp(26);
-        page.addView(create, createParams);
+        content.addView(create, createParams);
         create.setOnClickListener(v -> showCreateProjectDialog());
 
         TextView section = text("Your projects", 20, ink, true);
         LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(-1, -2);
         sectionParams.topMargin = dp(30);
-        page.addView(section, sectionParams);
+        content.addView(section, sectionParams);
 
         projectList = vertical();
         LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, -2);
         listParams.topMargin = dp(12);
-        page.addView(projectList, listParams);
+        content.addView(projectList, listParams);
         renderProjects();
 
         TextView capabilities = text("YOUR WORKSPACE", 12, accent, true);
         LinearLayout.LayoutParams capParams = new LinearLayout.LayoutParams(-1, -2);
         capParams.topMargin = dp(28);
-        page.addView(capabilities, capParams);
-        page.addView(text("AI Architect  ·  Visual Designer  ·  Code Studio\nLocal Build Engine  ·  Test & Repair", 14, muted, false));
+        content.addView(capabilities, capParams);
+        content.addView(text("AI Architect  ·  Visual Designer  ·  Code Studio\nLocal Build Engine  ·  Test & Repair", 14, muted, false));
 
-        scroll.addView(page);
+        scroll.addView(content);
         setContentView(scroll);
     }
 
@@ -129,10 +153,19 @@ public class MainActivity extends Activity {
         try {
             item.put("name", name);
             item.put("created", System.currentTimeMillis());
-            items.put(item);
+            item.put("appType", "Not selected");
+            item.put("packageName", "com.example." + safePackagePart(name));
         } catch (JSONException ignored) { }
+        items.put(item);
         preferences.edit().putString(PROJECTS, items.toString()).apply();
         renderProjects();
+        openWorkspace(name);
+    }
+
+    private String safePackagePart(String value) {
+        String part = value.toLowerCase().replaceAll("[^a-z0-9]+", "");
+        if (part.isEmpty() || !Character.isLetter(part.charAt(0))) part = "myapp";
+        return part;
     }
 
     private void renderProjects() {
@@ -150,18 +183,110 @@ public class MainActivity extends Activity {
         for (int i = items.length() - 1; i >= 0; i--) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
+            String name = item.optString("name", "Untitled project");
             LinearLayout card = vertical();
             card.setPadding(dp(16), dp(15), dp(16), dp(15));
             card.setBackgroundColor(Color.WHITE);
-            TextView title = text(item.optString("name", "Untitled project"), 16, ink, true);
+            TextView title = text(name, 16, ink, true);
             card.addView(title);
-            TextView detail = text("Native Android workspace · Setup stage", 12, muted, false);
+            TextView detail = text("Native Android project  ·  Tap to open workspace", 12, muted, false);
             LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
             detailParams.topMargin = dp(5);
             card.addView(detail, detailParams);
+            card.setClickable(true);
+            card.setFocusable(true);
+            card.setOnClickListener(v -> openWorkspace(name));
             LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
             cardParams.bottomMargin = dp(10);
             projectList.addView(card, cardParams);
         }
+    }
+
+    private void openWorkspace(String projectName) {
+        JSONObject project = findProject(projectName);
+        String packageName = project == null ? "com.example.myapp" : project.optString("packageName", "com.example.myapp");
+        String appType = project == null ? "Not selected" : project.optString("appType", "Not selected");
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout content = page();
+        addTopBar(content, "Project Workspace", true);
+
+        TextView name = text(projectName, 27, ink, true);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, -2);
+        nameParams.topMargin = dp(24);
+        content.addView(name, nameParams);
+        TextView intro = text("Your native Android project workspace", 14, muted, false);
+        content.addView(intro);
+
+        addInfoCard(content, "APPLICATION ID", packageName);
+        addInfoCard(content, "APP CATEGORY", appType);
+
+        TextView toolsTitle = text("Build your app", 20, ink, true);
+        LinearLayout.LayoutParams toolsParams = new LinearLayout.LayoutParams(-1, -2);
+        toolsParams.topMargin = dp(24);
+        content.addView(toolsTitle, toolsParams);
+
+        addWorkspaceTool(content, "✦  AI Architect", "Describe your idea and plan app screens and features.", "AI planning tools are the next implementation stage.");
+        addWorkspaceTool(content, "▦  Visual Designer", "Plan screens, layouts and reusable UI components.", "Visual Designer workspace is being built.");
+        addWorkspaceTool(content, "{ }  Code Studio", "Work with native Android source files.", "Professional code editor is the next implementation stage.");
+        addWorkspaceTool(content, "▶  Local Build Engine", "Prepare and build an installable Android APK on this device.", "Local build engine is not available yet; this screen does not claim an APK has been built.");
+        addWorkspaceTool(content, "✓  Test & Repair", "Run checks and diagnose project or build errors.", "Automated testing and repair tools are planned.");
+
+        TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = dp(18);
+        content.addView(note, noteParams);
+
+        scroll.addView(content);
+        setContentView(scroll);
+    }
+
+    private JSONObject findProject(String projectName) {
+        try {
+            JSONArray items = new JSONArray(preferences.getString(PROJECTS, "[]"));
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item != null && projectName.equals(item.optString("name"))) return item;
+            }
+        } catch (JSONException ignored) { }
+        return null;
+    }
+
+    private void addInfoCard(LinearLayout parent, String label, String value) {
+        LinearLayout card = vertical();
+        card.setPadding(dp(15), dp(13), dp(15), dp(13));
+        card.setBackgroundColor(Color.WHITE);
+        TextView labelView = text(label, 10, accent, true);
+        card.addView(labelView);
+        TextView valueView = text(value, 14, ink, true);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, -2);
+        vp.topMargin = dp(5);
+        card.addView(valueView, vp);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(12);
+        parent.addView(card, cp);
+    }
+
+    private void addWorkspaceTool(LinearLayout parent, String title, String description, String status) {
+        LinearLayout card = vertical();
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackgroundColor(Color.WHITE);
+        card.addView(text(title, 16, ink, true));
+        TextView desc = text(description, 13, muted, false);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+        dp.topMargin = dp(6);
+        card.addView(desc, dp);
+        TextView state = text(status, 11, accent, false);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = dp(10);
+        card.addView(state, sp);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = dp(10);
+        parent.addView(card, cp);
+    }
+
+    @Override public void onBackPressed() {
+        renderHome();
     }
 }
