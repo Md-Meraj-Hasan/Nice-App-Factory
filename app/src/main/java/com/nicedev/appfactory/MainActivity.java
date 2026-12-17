@@ -21,6 +21,7 @@ public class MainActivity extends Activity {
     private static final String PREFS = "nice_factory_projects";
     private static final String PROJECTS = "items";
     private LinearLayout projectList;
+    private String activeProjectName = "";
     private SharedPreferences preferences;
     private int ink = Color.rgb(28, 35, 51);
     private int muted = Color.rgb(104, 114, 133);
@@ -138,14 +139,21 @@ public class MainActivity extends Activity {
             .setMessage("Start a native Android project workspace.")
             .setView(wrap)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Create", (dialog, which) -> {
+            .setPositiveButton("Continue", (dialog, which) -> {
                 String value = name.getText().toString().trim();
                 if (value.isEmpty()) value = "My First App";
-                addProject(value);
+                chooseProjectType(value);
             }).show();
     }
 
-    private void addProject(String name) {
+    private void chooseProjectType(String name) {
+        final String[] types = {"Business", "Education", "Media", "Social", "E-commerce", "Utility", "Game", "Other"};
+        new AlertDialog.Builder(this).setTitle("Choose app category")
+            .setItems(types, (dialog, which) -> addProject(name, types[which]))
+            .setNegativeButton("Cancel", null).show();
+    }
+
+    private void addProject(String name, String appType) {
         JSONArray items;
         try { items = new JSONArray(preferences.getString(PROJECTS, "[]")); }
         catch (JSONException e) { items = new JSONArray(); }
@@ -153,7 +161,7 @@ public class MainActivity extends Activity {
         try {
             item.put("name", name);
             item.put("created", System.currentTimeMillis());
-            item.put("appType", "Not selected");
+            item.put("appType", appType);
             item.put("packageName", "com.example." + safePackagePart(name));
         } catch (JSONException ignored) { }
         items.put(item);
@@ -203,6 +211,7 @@ public class MainActivity extends Activity {
     }
 
     private void openWorkspace(String projectName) {
+        activeProjectName = projectName;
         JSONObject project = findProject(projectName);
         String packageName = project == null ? "com.example.myapp" : project.optString("packageName", "com.example.myapp");
         String appType = project == null ? "Not selected" : project.optString("appType", "Not selected");
@@ -221,6 +230,14 @@ public class MainActivity extends Activity {
 
         addInfoCard(content, "APPLICATION ID", packageName);
         addInfoCard(content, "APP CATEGORY", appType);
+
+        Button manage = new Button(this);
+        manage.setText("Project settings  ·  Rename / Duplicate / Delete");
+        manage.setAllCaps(false);
+        LinearLayout.LayoutParams manageParams = new LinearLayout.LayoutParams(-1, dp(48));
+        manageParams.topMargin = dp(16);
+        content.addView(manage, manageParams);
+        manage.setOnClickListener(v -> showProjectManagement(projectName));
 
         TextView toolsTitle = text("Build your app", 20, ink, true);
         LinearLayout.LayoutParams toolsParams = new LinearLayout.LayoutParams(-1, -2);
@@ -284,6 +301,70 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.topMargin = dp(10);
         parent.addView(card, cp);
+    }
+
+    private void showProjectManagement(String project) {
+        String[] actions = {"Rename project", "Duplicate project", "Delete project"};
+        new AlertDialog.Builder(this).setTitle("Project management").setItems(actions, (d, which) -> {
+            if (which == 0) renameProject(project);
+            else if (which == 1) duplicateProject(project);
+            else new AlertDialog.Builder(this).setTitle("Delete project?")
+                .setMessage("This permanently removes the project from this device.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (x, y) -> deleteProject(project)).show();
+        }).show();
+    }
+
+    private JSONArray readProjects() {
+        try { return new JSONArray(preferences.getString(PROJECTS, "[]")); }
+        catch (JSONException e) { return new JSONArray(); }
+    }
+
+    private void renameProject(String oldName) {
+        EditText input = new EditText(this);
+        input.setText(oldName);
+        new AlertDialog.Builder(this).setTitle("Rename project").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+                String newName = input.getText().toString().trim();
+                if (newName.isEmpty() || newName.equals(oldName)) return;
+                JSONArray items = readProjects();
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject obj = items.optJSONObject(i);
+                    if (obj != null && oldName.equals(obj.optString("name"))) {
+                        try { obj.put("name", newName); obj.put("packageName", "com.example." + safePackagePart(newName)); }
+                        catch (JSONException ignored) { }
+                    }
+                }
+                preferences.edit().putString(PROJECTS, items.toString()).apply();
+                renderHome();
+            }).show();
+    }
+
+    private void duplicateProject(String project) {
+        JSONObject original = findProject(project);
+        if (original == null) return;
+        JSONArray items = readProjects();
+        String copy = project + " Copy";
+        try {
+            JSONObject clone = new JSONObject(original.toString());
+            clone.put("name", copy);
+            clone.put("created", System.currentTimeMillis());
+            clone.put("packageName", "com.example." + safePackagePart(copy));
+            items.put(clone);
+        } catch (JSONException ignored) { return; }
+        preferences.edit().putString(PROJECTS, items.toString()).apply();
+        renderHome();
+    }
+
+    private void deleteProject(String project) {
+        JSONArray old = readProjects();
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < old.length(); i++) {
+            JSONObject obj = old.optJSONObject(i);
+            if (obj != null && !project.equals(obj.optString("name"))) kept.put(obj);
+        }
+        preferences.edit().putString(PROJECTS, kept.toString()).apply();
+        renderHome();
     }
 
     @Override public void onBackPressed() {
