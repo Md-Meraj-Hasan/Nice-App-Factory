@@ -1,0 +1,45 @@
+# Nice App Factory
+
+An Android-native app development studio targeting on-device APK creation.
+
+## Product decisions
+
+- Build target: broad Android app categories, with capabilities delivered in staged modules.
+- AI engine: selectable Local and Online providers.
+- Editing modes: AI-assisted generation, visual designer, and professional source editor.
+- Device target: ordinary and powerful Android phones, with capability-aware feature gating.
+- Build model: local/on-device build pipeline; no mandatory cloud build server.
+
+## Engineering principles
+
+1. Generate real Android project source, resources, manifests, and dependencies—not WebView-only mockups.
+2. Preserve working code through scoped patches, project snapshots, and rollback.
+3. Verify builds and app behavior before calling an export successful.
+4. Keep signing keys private and never hardcode provider API keys.
+5. Make network-dependent AI optional; cache toolchains and dependencies for offline builds after setup.
+6. Be honest about device limits: local AI models and Android toolchains can require substantial RAM, storage, and CPU.
+
+## Planned modules
+
+- AI Architect: requirements, project plan, navigation, data model, permissions, and task breakdown.
+- Visual Designer: drag/drop components, property editing, responsive previews, and source synchronization.
+- Code Studio: project/file explorer, syntax-aware editor, diagnostics, search, and custom code.
+- Data & Logic Studio: database schema, app state, workflows, and event logic.
+- Project Generator: native Android source, resources, Gradle configuration, and dependency management.
+- Local Build Engine: JDK, Gradle, Android SDK/build-tools integration, packaging, signing, and build logs.
+- Test & Repair Engine: install/build checks, diagnostics, targeted fixes, regression checks, and rollback.
+- Project Manager: isolated workspaces, versions, assets, build variants, and export history.
+
+## First milestone
+
+Create a minimal native Android application shell with:
+- a branded home screen,
+- a create-project entry point,
+- a project workspace model,
+- a stable Gradle Android project structure.
+
+Then incrementally implement project generation, editor, visual designer, AI providers, and on-device build tooling. This repository's first commit is a foundation, not a claim that the full local build engine is already complete.
+
+## Build environment
+
+The Android app module uses Java 17 and Android Gradle Plugin. A compatible Android SDK and Gradle installation are required to compile. The on-device build engine is a separate milestone and must be validated on real target devices before being advertised as available.
