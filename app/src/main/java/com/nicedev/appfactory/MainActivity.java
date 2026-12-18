@@ -536,6 +536,47 @@ public class MainActivity extends Activity {
         }).setPositiveButton("Close",null).show();
     }
 
+
+    private String pendingZipProject="";
+    private void exportProjectZip(String project) {
+        File root=new File(new File(getFilesDir(),"generated-projects"),safePackagePart(project));
+        if(!root.exists()){generateNativeProject(project);toast("Generate the project first, then export it.");return;}
+        pendingZipProject=project;
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");
+        i.putExtra(Intent.EXTRA_TITLE,safePackagePart(project)+"-project.zip");startActivityForResult(i,7102);
+    }
+    private void importProjectZip(String project) {
+        pendingZipProject=project;
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("application/zip");startActivityForResult(i,7103);
+    }
+    private void zipTree(File base,File node,ZipOutputStream zip)throws IOException {
+        File[] children=node.listFiles();if(children==null)return;
+        for(File child:children){
+            if(child.isDirectory()){zipTree(base,child,zip);continue;}
+            String name=base.toURI().relativize(child.toURI()).getPath();zip.putNextEntry(new ZipEntry(name));
+            try(InputStream in=new FileInputStream(child)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)zip.write(b,0,n);}
+            zip.closeEntry();
+        }
+    }
+    private void unzipProject(Uri uri,String project)throws IOException {
+        File root=new File(new File(getFilesDir(),"generated-projects"),safePackagePart(project));if(!root.exists()&&!root.mkdirs())throw new IOException("Cannot create project directory");
+        try(InputStream in=getContentResolver().openInputStream(uri)){
+            if(in==null)throw new IOException("Cannot read selected ZIP");
+            try(ZipInputStream zip=new ZipInputStream(in)){
+                ZipEntry entry;byte[] b=new byte[8192];String base=root.getCanonicalPath()+File.separator;
+                while((entry=zip.getNextEntry())!=null){
+                    File target=new File(root,entry.getName());
+                    if(!target.getCanonicalPath().startsWith(base))throw new IOException("Unsafe ZIP path blocked");
+                    if(entry.isDirectory())target.mkdirs();else{
+                        File parent=target.getParentFile();if(parent!=null)parent.mkdirs();
+                        try(FileOutputStream out=new FileOutputStream(target)){int n;while((n=zip.read(b))!=-1)out.write(b,0,n);}
+                    }
+                    zip.closeEntry();
+                }
+            }
+        }
+    }
+
     private File libraryRoot() {
         File root = new File(getFilesDir(), "nice-library");
         if (!root.exists()) root.mkdirs();
@@ -680,8 +721,23 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != 7101 || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
+        if (requestCode == 7102) {
+            File root=new File(new File(getFilesDir(),"generated-projects"),safePackagePart(pendingZipProject));
+            try(OutputStream out=getContentResolver().openOutputStream(uri)){
+                if(out==null)throw new IOException("Cannot create destination");
+                try(ZipOutputStream zip=new ZipOutputStream(out)){zipTree(root,root,zip);}
+                toast("Project ZIP exported.");
+            }catch(Exception e){toast("ZIP export failed: "+e.getMessage());}
+            return;
+        }
+        if (requestCode == 7103) {
+            try{unzipProject(uri,pendingZipProject);toast("Project ZIP imported successfully.");}
+            catch(Exception e){toast("ZIP import failed: "+e.getMessage());}
+            return;
+        }
+        if (requestCode != 7101) return;
         try {
             File assets = new File(libraryRoot(), "assets");
             if (!assets.exists()) assets.mkdirs();
