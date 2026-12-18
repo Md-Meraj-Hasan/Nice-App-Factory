@@ -415,6 +415,27 @@ public class MainActivity extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
 
+    private void openArchitect(String project) {
+        LinearLayout box = vertical();
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+        EditText brief = editor("What should this app do?", loadData(project, "brief", ""), 5);
+        EditText screens = editor("Screens (one per line):\nHome\nSettings", loadData(project, "screens", "Home\nSettings"), 4);
+        EditText features = editor("Core features (one per line)", loadData(project, "features", ""), 4);
+        box.addView(text("APP IDEA & REQUIREMENTS", 11, accent, true));
+        box.addView(brief);
+        box.addView(text("SCREEN PLAN", 11, accent, true));
+        box.addView(screens);
+        box.addView(text("FEATURE PLAN", 11, accent, true));
+        box.addView(features);
+        new AlertDialog.Builder(this).setTitle("AI Architect · Project brief").setView(box)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save plan", (d,w) -> {
+                saveData(project, "brief", brief.getText().toString());
+                saveData(project, "screens", screens.getText().toString());
+                saveData(project, "features", features.getText().toString());
+                toast("Project plan saved on this device.");
+            }).show();
+    }
+
     private void applyProjectTemplate(String project) {
         String[] names = {"Business / Company", "Education / Courses", "Media / Video", "E-commerce / Shop", "Social / Community", "Utility / Tools", "Game / Casual"};
         new AlertDialog.Builder(this).setTitle("Choose a starter template").setItems(names, (d, which) -> {
