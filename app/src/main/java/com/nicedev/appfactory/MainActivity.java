@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
     }
 
     private void openVersionHistory(String project) {
-        final JSONArray history;try{history=new JSONArray(loadData(project,"history","[]"));}catch(JSONException e){history=new JSONArray();}
+        JSONArray historyValue;try{historyValue=new JSONArray(loadData(project,"history","[]"));}catch(JSONException e){historyValue=new JSONArray();}final JSONArray history=historyValue;
         String[] actions={"Create restore point","Restore a previous version","Clear restore points"};
         new AlertDialog.Builder(this).setTitle("Version History · "+history.length()+" point(s)").setItems(actions,(d,w)->{
             if(w==0){
