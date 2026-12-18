@@ -643,12 +643,177 @@ public class MainActivity extends Activity {
         box.setPadding(dp(16), dp(6), dp(16), 0);
         box.addView(text("MainActivity.java  ·  Java source", 12, accent, true));
         addActionTool(box, "▤  Insert from Nice Library", "Insert a saved Java snippet at the current cursor position.", v -> insertLibrarySnippet(source));
+        addActionTool(box, "⌘  Code Studio Tools", "10 quick editing, navigation and diagnostic tools for the current Java source.", v -> showCodeStudioTools(source));
         box.addView(source, new LinearLayout.LayoutParams(-1, dp(390)));
         new AlertDialog.Builder(this).setTitle("Code Studio")
             .setView(box).setNegativeButton("Close", null).setPositiveButton("Save source", (d,w) -> {
                 saveData(project, "source", source.getText().toString());
                 toast("Java source saved.");
             }).show();
+    }
+
+    private void showCodeStudioTools(EditText editor) {
+        String[] tools = {"Find next", "Replace all", "Comment / uncomment selection", "Duplicate current line", "Delete current line", "Move current line up", "Move current line down", "Auto-indent", "Remove trailing spaces", "Source diagnostics and statistics"};
+        new AlertDialog.Builder(this).setTitle("Code Studio Tools").setItems(tools, (dialog, which) -> {
+            if (which == 0) findNextInEditor(editor);
+            else if (which == 1) replaceAllInEditor(editor);
+            else if (which == 2) toggleCommentSelection(editor);
+            else if (which == 3) duplicateEditorLine(editor);
+            else if (which == 4) deleteEditorLine(editor);
+            else if (which == 5) moveEditorLine(editor, -1);
+            else if (which == 6) moveEditorLine(editor, 1);
+            else if (which == 7) autoIndentEditor(editor);
+            else if (which == 8) trimEditorLines(editor);
+            else showEditorDiagnostics(editor);
+        }).show();
+    }
+
+    private void findNextInEditor(EditText editor) {
+        EditText query = editor("Find text", "", 1);
+        new AlertDialog.Builder(this).setTitle("Find next").setView(query).setNegativeButton("Cancel", null)
+            .setPositiveButton("Find", (d,w) -> {
+                String term = query.getText().toString();
+                if (term.isEmpty()) { toast("Enter search text."); return; }
+                String text = editor.getText().toString();
+                int from = Math.max(0, editor.getSelectionEnd());
+                int found = text.indexOf(term, from);
+                if (found < 0 && from > 0) found = text.indexOf(term);
+                if (found < 0) toast("No more matches.");
+                else { editor.requestFocus(); editor.setSelection(found, found + term.length()); }
+            }).show();
+    }
+
+    private void replaceAllInEditor(EditText editor) {
+        LinearLayout form = vertical(); form.setPadding(dp(16), dp(8), dp(16), 0);
+        EditText find = editor("Find", "", 1), replacement = editor("Replace with", "", 1);
+        form.addView(find); form.addView(replacement);
+        new AlertDialog.Builder(this).setTitle("Replace all").setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Replace", (d,w) -> {
+                String term = find.getText().toString();
+                if (term.isEmpty()) { toast("Enter text to find."); return; }
+                String old = editor.getText().toString();
+                int count = 0, at = 0;
+                while ((at = old.indexOf(term, at)) >= 0) { count++; at += term.length(); }
+                editor.setText(old.replace(term, replacement.getText().toString()));
+                toast("Replaced " + count + " occurrence(s).");
+            }).show();
+    }
+
+    private void toggleCommentSelection(EditText editor) {
+        int a = editor.getSelectionStart(), b = editor.getSelectionEnd();
+        if (a < 0 || b < 0) return;
+        String text = editor.getText().toString();
+        int start = text.lastIndexOf("\\n", Math.max(0, Math.min(a, text.length()) - 1)) + 1;
+        int end = text.indexOf("\\n", Math.min(b, text.length()));
+        if (end < 0) end = text.length();
+        String selected = text.substring(start, end);
+        String[] lines = selected.split("\\n", -1);
+        boolean uncomment = true;
+        for (String line : lines) if (!line.trim().isEmpty() && !line.trim().startsWith("//")) { uncomment = false; break; }
+        StringBuilder changed = new StringBuilder();
+        for (int i=0;i<lines.length;i++) {
+            String line = lines[i];
+            if (!line.trim().isEmpty()) {
+                int indent = line.length() - line.replaceFirst("^\\\\s+", "").length();
+                if (uncomment) {
+                    String trimmed = line.substring(indent);
+                    if (trimmed.startsWith("//")) line = line.substring(0, indent) + trimmed.substring(2).replaceFirst("^ ", "");
+                } else line = line.substring(0, indent) + "// " + line.substring(indent);
+            }
+            if (i>0) changed.append('\\n');
+            changed.append(line);
+        }
+        editor.getText().replace(start, end, changed.toString());
+        editor.setSelection(start, start + changed.length());
+    }
+
+    private int editorLineStart(String text, int cursor) {
+        return text.lastIndexOf("\\n", Math.max(0, Math.min(cursor, text.length()) - 1)) + 1;
+    }
+
+    private int editorLineEnd(String text, int cursor) {
+        int end = text.indexOf("\\n", Math.min(cursor, text.length()));
+        return end < 0 ? text.length() : end;
+    }
+
+    private void duplicateEditorLine(EditText editor) {
+        String text = editor.getText().toString(); int cursor = Math.max(0, editor.getSelectionStart());
+        int start = editorLineStart(text, cursor), end = editorLineEnd(text, cursor);
+        String line = text.substring(start, end);
+        String insert = line + "\\n";
+        editor.getText().insert(end, insert);
+        editor.setSelection(Math.min(end + insert.length(), editor.length()));
+    }
+
+    private void deleteEditorLine(EditText editor) {
+        String text = editor.getText().toString(); int cursor = Math.max(0, editor.getSelectionStart());
+        int start = editorLineStart(text, cursor), end = editorLineEnd(text, cursor);
+        if (end < text.length()) end++;
+        else if (start > 0) start--;
+        editor.getText().delete(start, end);
+        editor.setSelection(Math.min(start, editor.length()));
+    }
+
+    private void moveEditorLine(EditText editor, int direction) {
+        String text = editor.getText().toString(); int cursor = Math.max(0, editor.getSelectionStart());
+        int start = editorLineStart(text, cursor), end = editorLineEnd(text, cursor);
+        if (direction < 0) {
+            if (start == 0) { toast("Already on the first line."); return; }
+            int prevStart = editorLineStart(text, start - 1);
+            String previous = text.substring(prevStart, start - 1);
+            String current = text.substring(start, end);
+            String changed = text.substring(0, prevStart) + current + "\\n" + previous + text.substring(end);
+            editor.setText(changed); editor.setSelection(prevStart + Math.min(current.length(), cursor - start));
+        } else {
+            if (end >= text.length()) { toast("Already on the last line."); return; }
+            int nextEnd = editorLineEnd(text, end + 1);
+            String current = text.substring(start, end);
+            String next = text.substring(end + 1, nextEnd);
+            String changed = text.substring(0, start) + next + "\\n" + current + text.substring(nextEnd);
+            editor.setText(changed); editor.setSelection(start + next.length() + 1 + Math.min(current.length(), cursor - start));
+        }
+    }
+
+    private void autoIndentEditor(EditText editor) {
+        String[] lines = editor.getText().toString().split("\\n", -1);
+        StringBuilder out = new StringBuilder(); int depth = 0;
+        for (int i=0;i<lines.length;i++) {
+            String line = lines[i].trim();
+            if (line.startsWith("}")) depth = Math.max(0, depth - 1);
+            for (int n=0;n<depth;n++) out.append("    ");
+            out.append(line);
+            if (i < lines.length - 1) out.append('\\n');
+            if (line.endsWith("{")) depth++;
+        }
+        editor.setText(out.toString()); toast("Basic indentation applied. Review complex Java blocks.");
+    }
+
+    private void trimEditorLines(EditText editor) {
+        String[] lines = editor.getText().toString().split("\\n", -1);
+        StringBuilder out = new StringBuilder();
+        for (int i=0;i<lines.length;i++) {
+            out.append(lines[i].replaceFirst("\\s+$", ""));
+            if (i < lines.length - 1) out.append('\\n');
+        }
+        editor.setText(out.toString()); toast("Trailing spaces removed.");
+    }
+
+    private void showEditorDiagnostics(EditText editor) {
+        String code = editor.getText().toString();
+        int lines = code.isEmpty() ? 0 : code.split("\\n", -1).length;
+        int chars = code.length(), opens = 0, closes = 0;
+        boolean inString = false, escaped = false;
+        for (int i=0;i<code.length();i++) {
+            char c = code.charAt(i);
+            if (inString) { if (escaped) escaped = false; else if (c == '\\\\') escaped = true; else if (c == '"') inString = false; continue; }
+            if (c == '"') inString = true;
+            else if (c == '{') opens++;
+            else if (c == '}') closes++;
+        }
+        String result = "Lines: " + lines + "\\nCharacters: " + chars + "\\nOpening braces: " + opens + "\\nClosing braces: " + closes
+            + "\\nBrace balance: " + (opens == closes ? "balanced" : "possible mismatch")
+            + "\\nNote: This is a lightweight check, not a Java compiler.";
+        new AlertDialog.Builder(this).setTitle("Source diagnostics").setMessage(result).setPositiveButton("OK", null).show();
     }
 
     private void insertLibrarySnippet(EditText target) {
