@@ -440,6 +440,19 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void copyAssetTree(File source,File destination)throws IOException {
+        if(!source.exists())return;
+        if(source.isDirectory()){
+            if(!destination.exists()&&!destination.mkdirs())throw new IOException("Cannot create asset folder");
+            File[] children=source.listFiles();if(children!=null)for(File child:children)copyAssetTree(child,new File(destination,child.getName()));
+        }else{
+            File parent=destination.getParentFile();if(parent!=null)parent.mkdirs();
+            try(InputStream in=new FileInputStream(source);FileOutputStream out=new FileOutputStream(destination)){
+                byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+            }
+        }
+    }
+
     private void generateNativeProject(String project) {
         JSONObject metadata = findProject(project);
         if (metadata == null) { toast("Project not found."); return; }
@@ -459,6 +472,7 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "app/src/main/res/values/strings.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><string name=\"app_name\">" + escapedName + "</string></resources>\n");
             writeProjectFile(root, "app/src/main/res/values/styles.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><style name=\"AppTheme\" parent=\"android:style/Theme.Material.Light.NoActionBar\" /></resources>\n");
             writeProjectFile(root, "factory/dependencies.json", loadData(project, "dependencies", "[]"));
+            copyAssetTree(new File(libraryRoot(), "assets"), new File(root, "app/src/main/assets"));
             writeProjectFile(root, "factory/project-plan.json", new JSONObject()
                 .put("name", project).put("packageName", packageName)
                 .put("category", metadata.optString("appType", "Other"))
