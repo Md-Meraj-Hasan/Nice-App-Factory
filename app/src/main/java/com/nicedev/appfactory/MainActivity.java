@@ -13,6 +13,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.content.SharedPreferences;
+import android.content.Intent;
+import android.net.Uri;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -254,6 +258,8 @@ public class MainActivity extends Activity {
         addActionTool(content, "▤  Data & Logic Studio", "Define app data fields and workflow rules.", v -> openDataStudio(projectName));
         addActionTool(content, "✓  Test & Repair", "Run local structural checks on the saved project blueprint and source.", v -> runProjectChecks(projectName));
         addActionTool(content, "▣  Generate Native Project", "Write a portable Android Gradle project folder into app-private storage.", v -> generateNativeProject(projectName));
+        addActionTool(content, "▣  Project File Manager", "Browse and inspect files generated for this project.", v -> openProjectFiles(projectName));
+        addActionTool(content, "▦  Libraries & Assets", "Reusable UI components, Java snippets and imported assets.", v -> openLibraries());
         addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", v -> showBuildStatus());
 
         TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
@@ -454,6 +460,175 @@ public class MainActivity extends Activity {
                 .setPositiveButton("OK", null).show();
         } catch (Exception e) {
             new AlertDialog.Builder(this).setTitle("Generation failed").setMessage(e.getMessage()).setPositiveButton("OK", null).show();
+        }
+    }
+
+
+    private File libraryRoot() {
+        File root = new File(getFilesDir(), "nice-library");
+        if (!root.exists()) root.mkdirs();
+        return root;
+    }
+
+    private JSONArray readLibraryItems(String key) {
+        try { return new JSONArray(preferences.getString(key, "[]")); }
+        catch (JSONException e) { return new JSONArray(); }
+    }
+
+    private void openLibraries() {
+        LinearLayout panel = vertical();
+        panel.setPadding(dp(18), dp(8), dp(18), dp(4));
+        addActionTool(panel, "▦  Component Library", "Save and reuse common native UI patterns.", v -> openComponentLibrary());
+        addActionTool(panel, "{ }  Code Snippet Library", "Store reusable Java code snippets.", v -> openSnippetLibrary());
+        addActionTool(panel, "▧  Asset Library", "Import images, fonts, audio and other project resources.", v -> {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, 7101);
+        });
+        addActionTool(panel, "▤  View Imported Assets", "Browse files stored in the shared app library.", v -> showDirectoryContents(new File(libraryRoot(), "assets"), "Asset Library"));
+        new AlertDialog.Builder(this).setTitle("Nice Library").setView(panel)
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void openComponentLibrary() {
+        JSONArray items = readLibraryItems("library_components");
+        if (items.length() == 0) {
+            String[] starter = {"Login screen layout", "Profile card", "Settings row", "Primary action button", "List item"};
+            for (String s : starter) items.put(s);
+            preferences.edit().putString("library_components", items.toString()).apply();
+        }
+        showLibraryEditor("Component Library", "library_components", "Component name / layout description");
+    }
+
+    private void openSnippetLibrary() {
+        showLibraryEditor("Code Snippet Library", "library_snippets", "Snippet name and Java code");
+    }
+
+    private void showLibraryEditor(String title, String key, String hint) {
+        JSONArray items = readLibraryItems(key);
+        String[] entries = new String[items.length()];
+        for (int i=0;i<items.length();i++) entries[i] = items.optString(i);
+        LinearLayout box = vertical();
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        if (entries.length == 0) box.addView(text("No saved entries yet. Add your first reusable item.", 14, muted, false));
+        else {
+            for (int i=0;i<entries.length;i++) {
+                final String entry = entries[i];
+                TextView row = text("• " + entry, 13, ink, false);
+                row.setPadding(dp(8), dp(9), dp(8), dp(9));
+                box.addView(row);
+            }
+        }
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setNeutralButton("Add new", (d,w) -> addLibraryEntry(title, key, hint))
+            .setPositiveButton("Done", null).show();
+    }
+
+    private void addLibraryEntry(String title, String key, String hint) {
+        LinearLayout form = vertical();
+        form.setPadding(dp(16), dp(6), dp(16), 0);
+        EditText entry = editor(hint, "", 5);
+        form.addView(entry);
+        new AlertDialog.Builder(this).setTitle("Add to " + title).setView(form)
+            .setNegativeButton("Cancel", null).setPositiveButton("Save", (d,w) -> {
+                String value = entry.getText().toString().trim();
+                if (value.isEmpty()) return;
+                JSONArray items = readLibraryItems(key);
+                items.put(value);
+                preferences.edit().putString(key, items.toString()).apply();
+                toast("Saved to " + title + ".");
+                showLibraryEditor(title, key, hint);
+            }).show();
+    }
+
+    private void openProjectFiles(String project) {
+        File root = new File(new File(getFilesDir(), "generated-projects"), safePackagePart(project));
+        if (!root.exists()) {
+            new AlertDialog.Builder(this).setTitle("Project files")
+                .setMessage("No generated source folder exists yet. Run Generate Native Project first.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        showDirectoryContents(root, project + " · Files");
+    }
+
+    private void showDirectoryContents(File directory, String title) {
+        if (directory == null || !directory.exists()) {
+            toast("No files found.");
+            return;
+        }
+        File[] files = directory.listFiles();
+        if (files == null || files.length == 0) {
+            new AlertDialog.Builder(this).setTitle(title).setMessage("This folder is empty.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        java.util.ArrayList<File> all = new java.util.ArrayList<>();
+        collectFiles(directory, all);
+        String[] labels = new String[all.size()];
+        for (int i=0;i<all.size();i++) {
+            String relative = directory.toURI().relativize(all.get(i).toURI()).getPath();
+            labels[i] = relative + "  (" + all.get(i).length() + " bytes)";
+        }
+        new AlertDialog.Builder(this).setTitle(title).setItems(labels, (d,which) -> previewStoredFile(all.get(which)))
+            .setNegativeButton("Close", null).show();
+    }
+
+    private void collectFiles(File directory, java.util.ArrayList<File> output) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        java.util.Arrays.sort(children, (a,b) -> a.getName().compareToIgnoreCase(b.getName()));
+        for (File child : children) {
+            if (child.isDirectory()) collectFiles(child, output);
+            else output.add(child);
+        }
+    }
+
+    private void previewStoredFile(File file) {
+        try {
+            long length = file.length();
+            if (length > 1024 * 1024) {
+                new AlertDialog.Builder(this).setTitle(file.getName())
+                    .setMessage("File is larger than 1 MB. It is stored locally but text preview is limited.")
+                    .setPositiveButton("OK", null).show();
+                return;
+            }
+            byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
+            String body = new String(bytes, StandardCharsets.UTF_8);
+            EditText view = editor(file.getName(), body, 14);
+            view.setTypeface(Typeface.MONOSPACE);
+            view.setEnabled(false);
+            new AlertDialog.Builder(this).setTitle(file.getName()).setView(view)
+                .setPositiveButton("Close", null).show();
+        } catch (Exception e) {
+            toast("Could not open file: " + e.getMessage());
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != 7101 || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            File assets = new File(libraryRoot(), "assets");
+            if (!assets.exists()) assets.mkdirs();
+            String raw = uri.getLastPathSegment();
+            String name = raw == null ? "imported_asset" : raw.substring(raw.lastIndexOf('/') + 1);
+            name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+            if (name.isEmpty()) name = "imported_asset";
+            File target = new File(assets, System.currentTimeMillis() + "_" + name);
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(target)) {
+                if (in == null) throw new IOException("Cannot open selected file");
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            }
+            toast("Asset imported into Nice Library.");
+        } catch (Exception e) {
+            new AlertDialog.Builder(this).setTitle("Asset import failed").setMessage(e.getMessage())
+                .setPositiveButton("OK", null).show();
         }
     }
 
