@@ -949,7 +949,7 @@ public class MainActivity extends Activity {
 
     private String extractJavaPackage(String source) {
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-            .compile("(?m)^\\\\s*package\\\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\\\.[A-Za-z_][A-Za-z0-9_]*)*)\\\\s*;")
+            .compile("(?m)^\\s*package\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)\\s*;")
             .matcher(source == null ? "" : source);
         return matcher.find() ? matcher.group(1) : "";
     }
