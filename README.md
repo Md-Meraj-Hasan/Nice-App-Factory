@@ -55,3 +55,7 @@ The Android app module uses Java 17 and Android Gradle Plugin. A compatible Andr
 ## Next implementation blocks
 
 The next major blocks are persistent project source/resource storage, native screen generation, visual component editing with source synchronization, a syntax-aware code editor, AI provider adapters (local/online), data/workflow generation, and a tested on-device toolchain. The current GitHub Actions debug build is a CI validation route, not the on-device build engine.
+
+## Current native project workflow
+
+The workspace now includes saved app briefs, screen/component plans, editable Java activity source, data schema/workflow notes, structural project checks, and a native Android Gradle project exporter. Exported project files are stored in the app's private `files/generated-projects/` directory. The exporter creates source/configuration files; it does not yet compile or sign an APK on-device. The GitHub Actions workflow separately builds the factory app's debug APK.
