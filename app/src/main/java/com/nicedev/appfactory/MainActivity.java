@@ -619,23 +619,50 @@ public class MainActivity extends Activity {
     }
 
     private void showLibraryEditor(String title, String key, String hint) {
-        JSONArray items = readLibraryItems(key);
-        String[] entries = new String[items.length()];
-        for (int i=0;i<items.length();i++) entries[i] = items.optString(i);
-        LinearLayout box = vertical();
-        box.setPadding(dp(16), dp(8), dp(16), 0);
-        if (entries.length == 0) box.addView(text("No saved entries yet. Add your first reusable item.", 14, muted, false));
-        else {
-            for (int i=0;i<entries.length;i++) {
-                final String entry = entries[i];
-                TextView row = text("• " + entry, 13, ink, false);
-                row.setPadding(dp(8), dp(9), dp(8), dp(9));
-                box.addView(row);
-            }
-        }
-        new AlertDialog.Builder(this).setTitle(title).setView(box)
-            .setNeutralButton("Add new", (d,w) -> addLibraryEntry(title, key, hint))
-            .setPositiveButton("Done", null).show();
+        JSONArray items=readLibraryItems(key);
+        String[] entries=new String[items.length()];
+        for(int i=0;i<items.length();i++)entries[i]=items.optString(i);
+        new AlertDialog.Builder(this).setTitle(title)
+            .setItems(entries,(dialog,index)->{
+                String selected=entries[index];
+                String[] actions=key.equals("library_components")
+                    ? new String[]{"Use in current project","Edit entry","Delete entry"}
+                    : new String[]{"Edit entry","Delete entry"};
+                new AlertDialog.Builder(this).setTitle(selected).setItems(actions,(d,which)->{
+                    if(key.equals("library_components") && which==0){
+                        JSONArray design;try{design=new JSONArray(loadData(activeProjectName,"design","[]"));}catch(JSONException e){design=new JSONArray();}
+                        String lower=selected.toLowerCase();
+                        if(lower.contains("login")){design.put("Text");design.put("Text input");design.put("Button");}
+                        else if(lower.contains("button"))design.put("Button");
+                        else if(lower.contains("settings")||lower.contains("profile")||lower.contains("list"))design.put("Text");
+                        else design.put("Text");
+                        saveData(activeProjectName,"design",design.toString());
+                        toast("Library component added to Visual Designer.");
+                    } else {
+                        int actionIndex=key.equals("library_components")?which-1:which;
+                        if(actionIndex==0) editLibraryEntry(title,key,hint,index,selected);
+                        else {
+                            JSONArray next=readLibraryItems(key);next.remove(index);
+                            preferences.edit().putString(key,next.toString()).apply();
+                            toast("Library entry deleted.");
+                            showLibraryEditor(title,key,hint);
+                        }
+                    }
+                }).show();
+            })
+            .setNeutralButton("Add new",(d,w)->addLibraryEntry(title,key,hint))
+            .setPositiveButton("Done",null).show();
+    }
+
+    private void editLibraryEntry(String title,String key,String hint,int index,String oldValue) {
+        EditText input=editor(hint,oldValue,5);
+        new AlertDialog.Builder(this).setTitle("Edit library entry").setView(input)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                String value=input.getText().toString().trim();if(value.isEmpty())return;
+                JSONArray items=readLibraryItems(key);if(index>=0&&index<items.length())items.put(index,value);
+                preferences.edit().putString(key,items.toString()).apply();
+                toast("Library entry updated.");showLibraryEditor(title,key,hint);
+            }).show();
     }
 
     private void addLibraryEntry(String title, String key, String hint) {
