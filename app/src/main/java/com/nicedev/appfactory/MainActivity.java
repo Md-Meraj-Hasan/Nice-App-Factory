@@ -265,10 +265,10 @@ public class MainActivity extends Activity {
         addActionTool(content, "▣  Generate Native Project", "Write a portable Android Gradle project folder into app-private storage.", v -> generateNativeProject(projectName));
         addActionTool(content, "▣  Project File Manager", "Browse and inspect files generated for this project.", v -> openProjectFiles(projectName));
         addActionTool(content, "▦  Libraries & Assets", "Reusable UI components, Java snippets and imported assets.", v -> openLibraries());
-        addActionTool(content, "⌘  Dependency Library", "Manage AndroidX and Maven dependencies.", v -> openDependencyLibrary(project));
-        addActionTool(content, "▤  Native Layout XML", "Build Android XML from the visual component plan.", v -> previewLayoutXml(project));
-        addActionTool(content, "⇧  Export Project ZIP", "Export generated project files to a ZIP archive.", v -> exportProjectZip(project));
-        addActionTool(content, "⇩  Import Project ZIP", "Restore project files from a ZIP archive.", v -> importProjectZip(project));
+        addActionTool(content, "⌘  Dependency Library", "Manage AndroidX and Maven dependencies.", v -> openDependencyLibrary(projectName));
+        addActionTool(content, "▤  Native Layout XML", "Build Android XML from the visual component plan.", v -> previewLayoutXml(projectName));
+        addActionTool(content, "⇧  Export Project ZIP", "Export generated project files to a ZIP archive.", v -> exportProjectZip(projectName));
+        addActionTool(content, "⇩  Import Project ZIP", "Restore project files from a ZIP archive.", v -> importProjectZip(projectName));
         addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", v -> showBuildStatus());
 
         TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
