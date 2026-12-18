@@ -19,6 +19,11 @@ import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.io.OutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import java.util.zip.ZipInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
@@ -260,6 +265,10 @@ public class MainActivity extends Activity {
         addActionTool(content, "▣  Generate Native Project", "Write a portable Android Gradle project folder into app-private storage.", v -> generateNativeProject(projectName));
         addActionTool(content, "▣  Project File Manager", "Browse and inspect files generated for this project.", v -> openProjectFiles(projectName));
         addActionTool(content, "▦  Libraries & Assets", "Reusable UI components, Java snippets and imported assets.", v -> openLibraries());
+        addActionTool(content, "⌘  Dependency Library", "Manage AndroidX and Maven dependencies.", v -> openDependencyLibrary(project));
+        addActionTool(content, "▤  Native Layout XML", "Build Android XML from the visual component plan.", v -> previewLayoutXml(project));
+        addActionTool(content, "⇧  Export Project ZIP", "Export generated project files to a ZIP archive.", v -> exportProjectZip(project));
+        addActionTool(content, "⇩  Import Project ZIP", "Restore project files from a ZIP archive.", v -> importProjectZip(project));
         addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", v -> showBuildStatus());
 
         TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
@@ -443,9 +452,13 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "settings.gradle", "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = \"" + safePackagePart(project) + "\"\ninclude ':app'\n");
             writeProjectFile(root, "build.gradle", "plugins { id 'com.android.application' version '8.7.3' apply false }\n");
             writeProjectFile(root, "gradle.properties", "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n");
-            writeProjectFile(root, "app/build.gradle", "plugins { id 'com.android.application' }\nandroid { namespace '" + packageName + "'; compileSdk 35; defaultConfig { applicationId '" + packageName + "'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0' } }\n");
+            writeProjectFile(root, "app/build.gradle", appGradleFor(project, packageName));
             writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:label=\"" + escapedName + "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
             writeProjectFile(root, "app/src/main/java/" + packagePath + "/MainActivity.java", source);
+            writeProjectFile(root, "app/src/main/res/layout/activity_main.xml", buildLayoutXml(project));
+            writeProjectFile(root, "app/src/main/res/values/strings.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><string name=\"app_name\">" + escapedName + "</string></resources>\n");
+            writeProjectFile(root, "app/src/main/res/values/styles.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><style name=\"AppTheme\" parent=\"android:style/Theme.Material.Light.NoActionBar\" /></resources>\n");
+            writeProjectFile(root, "factory/dependencies.json", loadData(project, "dependencies", "[]"));
             writeProjectFile(root, "factory/project-plan.json", new JSONObject()
                 .put("name", project).put("packageName", packageName)
                 .put("category", metadata.optString("appType", "Other"))
@@ -463,6 +476,65 @@ public class MainActivity extends Activity {
         }
     }
 
+
+
+    private String xmlEscape(String v) {
+        return v.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;");
+    }
+    private String buildLayoutXml(String project) {
+        JSONArray a;
+        try { a = new JSONArray(loadData(project,"design","[]")); } catch (JSONException e) { a = new JSONArray(); }
+        StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+        x.append("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\" android:layout_width=\"match_parent\" android:layout_height=\"match_parent\" android:orientation=\"vertical\" android:padding=\"20dp\">\n");
+        if (a.length()==0) a.put("Text");
+        for(int i=0;i<a.length();i++) {
+            String c=a.optString(i,"Text");
+            if(c.equals("Text")) x.append("<TextView android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:text=\"").append(xmlEscape(project)).append("\" android:textSize=\"24sp\" android:padding=\"8dp\" />\n");
+            else if(c.equals("Button")) x.append("<Button android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:text=\"Continue\" />\n");
+            else if(c.equals("Text input")) x.append("<EditText android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:hint=\"Enter text\" />\n");
+            else if(c.equals("Image")) x.append("<ImageView android:layout_width=\"match_parent\" android:layout_height=\"160dp\" android:contentDescription=\"Image\" android:scaleType=\"centerCrop\" />\n");
+            else if(c.equals("Vertical container")) x.append("<LinearLayout android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:orientation=\"vertical\" />\n");
+            else if(c.equals("Horizontal container")) x.append("<LinearLayout android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:orientation=\"horizontal\" />\n");
+        }
+        return x.append("</LinearLayout>\n").toString();
+    }
+    private String appGradleFor(String project,String pkg) {
+        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\nandroid { namespace '"+pkg+"'; compileSdk 35; defaultConfig { applicationId '"+pkg+"'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0' } }\n");
+        JSONArray a;
+        try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
+        if(a.length()>0) {
+            g.append("dependencies {\n");
+            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\n");}
+            g.append("}\n");
+        }
+        return g.toString();
+    }
+    private void openDependencyLibrary(String project) {
+        final String[] items={"androidx.appcompat:appcompat:1.7.0","androidx.recyclerview:recyclerview:1.3.2","androidx.constraintlayout:constraintlayout:2.2.0","androidx.core:core:1.15.0","com.google.android.material:material:1.12.0","androidx.lifecycle:lifecycle-viewmodel:2.8.7","androidx.room:room-runtime:2.6.1","com.squareup.retrofit2:retrofit:2.11.0","com.squareup.okhttp3:okhttp:4.12.0","com.google.code.gson:gson:2.11.0"};
+        JSONArray saved;
+        try{saved=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException e){saved=new JSONArray();}
+        String[] labels=new String[items.length];
+        for(int i=0;i<items.length;i++)labels[i]=(saved.toString().contains(items[i])?"✓  ":"+  ")+items[i];
+        new AlertDialog.Builder(this).setTitle("Dependency Library · Add / remove").setItems(labels,(d,w)->{
+            JSONArray a;try{a=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException e){a=new JSONArray();}
+            boolean removed=false;for(int i=0;i<a.length();i++)if(items[w].equals(a.optString(i))){a.remove(i);removed=true;break;}
+            if(!removed)a.put(items[w]);saveData(project,"dependencies",a.toString());openDependencyLibrary(project);
+        }).setNeutralButton("Add custom",(d,w)->{
+            EditText e=editor("group:artifact:version","",2);
+            new AlertDialog.Builder(this).setTitle("Custom Maven dependency").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Add",(x,y)->{
+                String v=e.getText().toString().trim();if(!v.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+")){toast("Invalid Maven coordinate.");return;}
+                JSONArray a;try{a=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException z){a=new JSONArray();}
+                if(!a.toString().contains(v))a.put(v);saveData(project,"dependencies",a.toString());openDependencyLibrary(project);
+            }).show();
+        }).setPositiveButton("Done",null).show();
+    }
+    private void previewLayoutXml(String project) {
+        EditText e=editor("activity_main.xml",buildLayoutXml(project),18);e.setTypeface(Typeface.MONOSPACE);e.setEnabled(false);
+        new AlertDialog.Builder(this).setTitle("Native Android Layout XML").setView(e).setNeutralButton("Save",(d,w)->{
+            File root=new File(new File(getFilesDir(),"generated-projects"),safePackagePart(project));
+            try{writeProjectFile(root,"app/src/main/res/layout/activity_main.xml",buildLayoutXml(project));toast("XML layout saved.");}catch(IOException ex){toast(ex.getMessage());}
+        }).setPositiveButton("Close",null).show();
+    }
 
     private File libraryRoot() {
         File root = new File(getFilesDir(), "nice-library");
