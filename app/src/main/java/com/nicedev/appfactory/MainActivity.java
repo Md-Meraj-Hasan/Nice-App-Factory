@@ -543,31 +543,16 @@ public class MainActivity extends Activity {
 
     private String checkSourceDelimiters(String source) {
         java.util.ArrayDeque<Character> stack = new java.util.ArrayDeque<>();
-        boolean string = false, character = false, lineComment = false, blockComment = false, escape = false;
         for (int i=0;i<source.length();i++) {
-            char c = source.charAt(i), next = i+1<source.length() ? source.charAt(i+1) : '\\0';
-            if (lineComment) { if (c=='\\n') lineComment=false; continue; }
-            if (blockComment) { if (c=='*' && next=='/') { blockComment=false; i++; } continue; }
-            if (string || character) {
-                if (escape) { escape=false; continue; }
-                if (c=='\\\\') { escape=true; continue; }
-                if (string && c=='"') string=false;
-                else if (character && c=='\\'') character=false;
-                continue;
-            }
-            if (c=='/' && next=='/') { lineComment=true; i++; continue; }
-            if (c=='/' && next=='*') { blockComment=true; i++; continue; }
-            if (c=='"') { string=true; continue; }
-            if (c=='\\'') { character=true; continue; }
-            if (c=='{' || c=='(' || c=='[') stack.push(c);
-            else if (c=='}' || c==')' || c==']') {
-                if (stack.isEmpty()) return "Unexpected closing delimiter at character " + i + ".";
-                char open = stack.pop();
-                if (!((open=='{'&&c=='}')||(open=='('&&c==')')||(open=='['&&c==']'))) return "Mismatched delimiter at character " + i + ".";
+            char c=source.charAt(i);
+            if(c=='{' || c=='(' || c=='[') stack.push(c);
+            else if(c=='}' || c==')' || c==']') {
+                if(stack.isEmpty()) return "Unexpected closing delimiter at character " + i + ".";
+                char open=stack.pop();
+                if(!((open=='{'&&c=='}')||(open=='('&&c==')')||(open=='['&&c==']'))) return "Mismatched delimiter at character " + i + ".";
             }
         }
-        if (string || character || blockComment) return "Unclosed string, character literal or block comment.";
-        return stack.isEmpty() ? "✓ Braces, brackets and parentheses are balanced." : "✗ " + stack.size() + " unclosed delimiter(s) remain.";
+        return stack.isEmpty() ? "✓ Braces, brackets and parentheses are balanced." : "✗ " + stack.size() + " unclosed delimiter(s) remain. Check strings and comments manually.";
     }
 
     private void inspectGeneratedProject(String project) {
@@ -740,8 +725,8 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "app/build.gradle", appGradleFor(project, packageName));
             StringBuilder permissionXml=new StringBuilder();
             for(String permission:loadData(project,"permissions","").split("\\n"))
-                if(permission.trim().matches("android\\\\.permission\\\\.[A-Z0-9_]+")) permissionXml.append("<uses-permission android:name=\\\"").append(permission.trim()).append("\\\"/>");
-            writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<manifest xmlns:android=\\\"http://schemas.android.com/apk/res/android\\\">"+permissionXml+"<application android:label=\\\""+escapedName+"\\\" android:theme=\\\"@android:style/Theme.Material.Light.NoActionBar\\\"><activity android:name=\\\".MainActivity\\\" android:exported=\\\"true\\\"><intent-filter><action android:name=\\\"android.intent.action.MAIN\\\"/><category android:name=\\\"android.intent.category.LAUNCHER\\\"/></intent-filter></activity></application></manifest>\\n");\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:label=\"" + escapedName + "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
+                if(permission.trim().matches("android\\.permission\\.[A-Z0-9_]+")) permissionXml.append("<uses-permission android:name=\"").append(permission.trim()).append("\"/>");
+            writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">"+permissionXml+"<application android:label=\""+escapedName+"\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
             writeProjectFile(root, "app/src/main/java/" + packagePath + "/MainActivity.java", source);
             writeProjectFile(root, "app/src/main/res/layout/activity_main.xml", buildLayoutXml(project));
             writeProjectFile(root, "app/src/main/res/values/strings.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><string name=\"app_name\">" + escapedName + "</string></resources>\n");
