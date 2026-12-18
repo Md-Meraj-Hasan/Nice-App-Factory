@@ -13,6 +13,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.content.SharedPreferences;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -244,12 +248,13 @@ public class MainActivity extends Activity {
         toolsParams.topMargin = dp(24);
         content.addView(toolsTitle, toolsParams);
 
-        addActionTool(content, "✦  AI Architect", "Describe your app idea, users, screens and core features.", () -> openArchitect(projectName));
-        addActionTool(content, "▦  Visual Designer", "Add native UI components to your screen blueprint.", () -> openDesigner(projectName));
-        addActionTool(content, "{ }  Code Studio", "Edit and save the generated native Java activity source.", () -> openCodeStudio(projectName));
-        addActionTool(content, "▤  Data & Logic Studio", "Define app data fields and workflow rules.", () -> openDataStudio(projectName));
-        addActionTool(content, "✓  Test & Repair", "Run local structural checks on the saved project blueprint and source.", () -> runProjectChecks(projectName));
-        addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", () -> showBuildStatus());
+        addActionTool(content, "✦  AI Architect", "Describe your app idea, users, screens and core features.", v -> openArchitect(projectName));
+        addActionTool(content, "▦  Visual Designer", "Add native UI components to your screen blueprint.", v -> openDesigner(projectName));
+        addActionTool(content, "{ }  Code Studio", "Edit and save the generated native Java activity source.", v -> openCodeStudio(projectName));
+        addActionTool(content, "▤  Data & Logic Studio", "Define app data fields and workflow rules.", v -> openDataStudio(projectName));
+        addActionTool(content, "✓  Test & Repair", "Run local structural checks on the saved project blueprint and source.", v -> runProjectChecks(projectName));
+        addActionTool(content, "▣  Generate Native Project", "Write a portable Android Gradle project folder into app-private storage.", v -> generateNativeProject(projectName));
+        addActionTool(content, "▶  Local Build Engine", "Prepare an installable Android APK.", v -> showBuildStatus());
 
         TextView note = text("Project data is saved on this device. Build and editor actions will become active as their engines are implemented.", 12, muted, false);
         LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
@@ -408,6 +413,48 @@ public class MainActivity extends Activity {
         if (!brief.trim().isEmpty()) { report.append("✓ App brief saved\\n"); passed++; } else report.append("! App brief not written yet\\n");
         report.append("\\nResult: ").append(passed).append("/").append(total).append(" checks passed.\\nThese are source/metadata checks, not a Java compile or APK test.");
         new AlertDialog.Builder(this).setTitle("Test & Repair · Check report").setMessage(report.toString()).setPositiveButton("OK", null).show();
+    }
+
+
+    private void writeProjectFile(File root, String relativePath, String content) throws IOException {
+        File target = new File(root, relativePath);
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Cannot create " + parent);
+        try (FileOutputStream out = new FileOutputStream(target)) {
+            out.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private void generateNativeProject(String project) {
+        JSONObject metadata = findProject(project);
+        if (metadata == null) { toast("Project not found."); return; }
+        String packageName = metadata.optString("packageName", "com.example.myapp");
+        String packagePath = packageName.replace('.', '/');
+        File root = new File(new File(getFilesDir(), "generated-projects"), safePackagePart(project));
+        try {
+            String source = loadData(project, "source", defaultSource(project));
+            String escapedName = project.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+            writeProjectFile(root, "settings.gradle", "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = \"" + safePackagePart(project) + "\"\ninclude ':app'\n");
+            writeProjectFile(root, "build.gradle", "plugins { id 'com.android.application' version '8.7.3' apply false }\n");
+            writeProjectFile(root, "gradle.properties", "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n");
+            writeProjectFile(root, "app/build.gradle", "plugins { id 'com.android.application' }\nandroid { namespace '" + packageName + "'; compileSdk 35; defaultConfig { applicationId '" + packageName + "'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0' } }\n");
+            writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:label=\"" + escapedName + "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
+            writeProjectFile(root, "app/src/main/java/" + packagePath + "/MainActivity.java", source);
+            writeProjectFile(root, "factory/project-plan.json", new JSONObject()
+                .put("name", project).put("packageName", packageName)
+                .put("category", metadata.optString("appType", "Other"))
+                .put("brief", loadData(project, "brief", ""))
+                .put("screens", loadData(project, "screens", ""))
+                .put("features", loadData(project, "features", ""))
+                .put("components", loadData(project, "design", "[]"))
+                .put("dataSchema", loadData(project, "schema", ""))
+                .put("workflowRules", loadData(project, "rules", "")).toString(2));
+            new AlertDialog.Builder(this).setTitle("Native project generated")
+                .setMessage("Project files were written successfully to the app's private storage:\n\n" + root.getAbsolutePath() + "\n\nThis creates the source project structure only. It does not compile an APK.")
+                .setPositiveButton("OK", null).show();
+        } catch (Exception e) {
+            new AlertDialog.Builder(this).setTitle("Generation failed").setMessage(e.getMessage()).setPositiveButton("OK", null).show();
+        }
     }
 
     private void showBuildStatus() {
