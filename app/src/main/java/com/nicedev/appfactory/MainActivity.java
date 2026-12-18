@@ -738,7 +738,10 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "build.gradle", "plugins { id 'com.android.application' version '8.7.3' apply false }\n");
             writeProjectFile(root, "gradle.properties", "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n");
             writeProjectFile(root, "app/build.gradle", appGradleFor(project, packageName));
-            writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:label=\"" + escapedName + "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
+            StringBuilder permissionXml=new StringBuilder();
+            for(String permission:loadData(project,"permissions","").split("\\n"))
+                if(permission.trim().matches("android\\\\.permission\\\\.[A-Z0-9_]+")) permissionXml.append("<uses-permission android:name=\\\"").append(permission.trim()).append("\\\"/>");
+            writeProjectFile(root, "app/src/main/AndroidManifest.xml", "<?xml version=\\\"1.0\\\" encoding=\\\"utf-8\\\"?>\\n<manifest xmlns:android=\\\"http://schemas.android.com/apk/res/android\\\">"+permissionXml+"<application android:label=\\\""+escapedName+"\\\" android:theme=\\\"@android:style/Theme.Material.Light.NoActionBar\\\"><activity android:name=\\\".MainActivity\\\" android:exported=\\\"true\\\"><intent-filter><action android:name=\\\"android.intent.action.MAIN\\\"/><category android:name=\\\"android.intent.category.LAUNCHER\\\"/></intent-filter></activity></application></manifest>\\n");\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\"><application android:label=\"" + escapedName + "\" android:theme=\"@android:style/Theme.Material.Light.NoActionBar\"><activity android:name=\".MainActivity\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n");
             writeProjectFile(root, "app/src/main/java/" + packagePath + "/MainActivity.java", source);
             writeProjectFile(root, "app/src/main/res/layout/activity_main.xml", buildLayoutXml(project));
             writeProjectFile(root, "app/src/main/res/values/strings.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><string name=\"app_name\">" + escapedName + "</string></resources>\n");
@@ -770,7 +773,7 @@ public class MainActivity extends Activity {
         snapshot.put("formatVersion", 1);
         snapshot.put("project", new JSONObject(metadata.toString()));
         JSONObject data = new JSONObject();
-        String[] fields = {"brief", "screens", "features", "source", "design", "schema", "rules", "dependencies"};
+        String[] fields = {"brief", "screens", "features", "source", "design", "schema", "rules", "dependencies", "versionName", "versionCode", "minSdk", "targetSdk", "permissions"};
         for (String field : fields) data.put(field, loadData(project, field, field.equals("design") || field.equals("dependencies") ? "[]" : ""));
         snapshot.put("data", data);
         return snapshot;
@@ -832,13 +835,17 @@ public class MainActivity extends Activity {
         return x.append("</LinearLayout>\n").toString();
     }
     private String appGradleFor(String project,String pkg) {
-        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\nandroid { namespace '"+pkg+"'; compileSdk 35; defaultConfig { applicationId '"+pkg+"'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0' } }\n");
+        String versionName=loadData(project,"versionName","1.0.0").replace("'","").replace("\\n","");
+        int versionCode=parseBoundedInt(loadData(project,"versionCode","1"),1,1,2000000000);
+        int minSdk=parseBoundedInt(loadData(project,"minSdk","26"),26,21,35);
+        int targetSdk=parseBoundedInt(loadData(project,"targetSdk","35"),35,minSdk,35);
+        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\\nandroid { namespace '"+pkg+"'; compileSdk 35; defaultConfig { applicationId '"+pkg+"'; minSdk "+minSdk+"; targetSdk "+targetSdk+"; versionCode "+versionCode+"; versionName '"+versionName+"' } }\\n");
         JSONArray a;
         try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
         if(a.length()>0) {
-            g.append("dependencies {\n");
-            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\n");}
-            g.append("}\n");
+            g.append("dependencies {\\n");
+            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\\n");}
+            g.append("}\\n");
         }
         return g.toString();
     }
