@@ -703,24 +703,24 @@ public class MainActivity extends Activity {
         int a = editor.getSelectionStart(), b = editor.getSelectionEnd();
         if (a < 0 || b < 0) return;
         String text = editor.getText().toString();
-        int start = text.lastIndexOf("\\n", Math.max(0, Math.min(a, text.length()) - 1)) + 1;
-        int end = text.indexOf("\\n", Math.min(b, text.length()));
+        int start = text.lastIndexOf("\n", Math.max(0, Math.min(a, text.length()) - 1)) + 1;
+        int end = text.indexOf("\n", Math.min(b, text.length()));
         if (end < 0) end = text.length();
         String selected = text.substring(start, end);
-        String[] lines = selected.split("\\n", -1);
+        String[] lines = selected.split("\n", -1);
         boolean uncomment = true;
         for (String line : lines) if (!line.trim().isEmpty() && !line.trim().startsWith("//")) { uncomment = false; break; }
         StringBuilder changed = new StringBuilder();
         for (int i=0;i<lines.length;i++) {
             String line = lines[i];
             if (!line.trim().isEmpty()) {
-                int indent = line.length() - line.replaceFirst("^\\\\s+", "").length();
+                int indent = line.length() - line.replaceFirst("^\\s+", "").length();
                 if (uncomment) {
                     String trimmed = line.substring(indent);
                     if (trimmed.startsWith("//")) line = line.substring(0, indent) + trimmed.substring(2).replaceFirst("^ ", "");
                 } else line = line.substring(0, indent) + "// " + line.substring(indent);
             }
-            if (i>0) changed.append('\\n');
+            if (i>0) changed.append('\n');
             changed.append(line);
         }
         editor.getText().replace(start, end, changed.toString());
@@ -728,11 +728,11 @@ public class MainActivity extends Activity {
     }
 
     private int editorLineStart(String text, int cursor) {
-        return text.lastIndexOf("\\n", Math.max(0, Math.min(cursor, text.length()) - 1)) + 1;
+        return text.lastIndexOf("\n", Math.max(0, Math.min(cursor, text.length()) - 1)) + 1;
     }
 
     private int editorLineEnd(String text, int cursor) {
-        int end = text.indexOf("\\n", Math.min(cursor, text.length()));
+        int end = text.indexOf("\n", Math.min(cursor, text.length()));
         return end < 0 ? text.length() : end;
     }
 
@@ -740,7 +740,7 @@ public class MainActivity extends Activity {
         String text = editor.getText().toString(); int cursor = Math.max(0, editor.getSelectionStart());
         int start = editorLineStart(text, cursor), end = editorLineEnd(text, cursor);
         String line = text.substring(start, end);
-        String insert = line + "\\n";
+        String insert = line + "\n";
         editor.getText().insert(end, insert);
         editor.setSelection(Math.min(end + insert.length(), editor.length()));
     }
@@ -762,57 +762,57 @@ public class MainActivity extends Activity {
             int prevStart = editorLineStart(text, start - 1);
             String previous = text.substring(prevStart, start - 1);
             String current = text.substring(start, end);
-            String changed = text.substring(0, prevStart) + current + "\\n" + previous + text.substring(end);
+            String changed = text.substring(0, prevStart) + current + "\n" + previous + text.substring(end);
             editor.setText(changed); editor.setSelection(prevStart + Math.min(current.length(), cursor - start));
         } else {
             if (end >= text.length()) { toast("Already on the last line."); return; }
             int nextEnd = editorLineEnd(text, end + 1);
             String current = text.substring(start, end);
             String next = text.substring(end + 1, nextEnd);
-            String changed = text.substring(0, start) + next + "\\n" + current + text.substring(nextEnd);
+            String changed = text.substring(0, start) + next + "\n" + current + text.substring(nextEnd);
             editor.setText(changed); editor.setSelection(start + next.length() + 1 + Math.min(current.length(), cursor - start));
         }
     }
 
     private void autoIndentEditor(EditText editor) {
-        String[] lines = editor.getText().toString().split("\\n", -1);
+        String[] lines = editor.getText().toString().split("\n", -1);
         StringBuilder out = new StringBuilder(); int depth = 0;
         for (int i=0;i<lines.length;i++) {
             String line = lines[i].trim();
             if (line.startsWith("}")) depth = Math.max(0, depth - 1);
             for (int n=0;n<depth;n++) out.append("    ");
             out.append(line);
-            if (i < lines.length - 1) out.append('\\n');
+            if (i < lines.length - 1) out.append('\n');
             if (line.endsWith("{")) depth++;
         }
         editor.setText(out.toString()); toast("Basic indentation applied. Review complex Java blocks.");
     }
 
     private void trimEditorLines(EditText editor) {
-        String[] lines = editor.getText().toString().split("\\n", -1);
+        String[] lines = editor.getText().toString().split("\n", -1);
         StringBuilder out = new StringBuilder();
         for (int i=0;i<lines.length;i++) {
             out.append(lines[i].replaceFirst("\\s+$", ""));
-            if (i < lines.length - 1) out.append('\\n');
+            if (i < lines.length - 1) out.append('\n');
         }
         editor.setText(out.toString()); toast("Trailing spaces removed.");
     }
 
     private void showEditorDiagnostics(EditText editor) {
         String code = editor.getText().toString();
-        int lines = code.isEmpty() ? 0 : code.split("\\n", -1).length;
+        int lines = code.isEmpty() ? 0 : code.split("\n", -1).length;
         int chars = code.length(), opens = 0, closes = 0;
         boolean inString = false, escaped = false;
         for (int i=0;i<code.length();i++) {
             char c = code.charAt(i);
-            if (inString) { if (escaped) escaped = false; else if (c == '\\\\') escaped = true; else if (c == '"') inString = false; continue; }
+            if (inString) { if (escaped) escaped = false; else if (c == '\\') escaped = true; else if (c == '"') inString = false; continue; }
             if (c == '"') inString = true;
             else if (c == '{') opens++;
             else if (c == '}') closes++;
         }
-        String result = "Lines: " + lines + "\\nCharacters: " + chars + "\\nOpening braces: " + opens + "\\nClosing braces: " + closes
-            + "\\nBrace balance: " + (opens == closes ? "balanced" : "possible mismatch")
-            + "\\nNote: This is a lightweight check, not a Java compiler.";
+        String result = "Lines: " + lines + "\nCharacters: " + chars + "\nOpening braces: " + opens + "\nClosing braces: " + closes
+            + "\nBrace balance: " + (opens == closes ? "balanced" : "possible mismatch")
+            + "\nNote: This is a lightweight check, not a Java compiler.";
         new AlertDialog.Builder(this).setTitle("Source diagnostics").setMessage(result).setPositiveButton("OK", null).show();
     }
 
