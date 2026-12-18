@@ -970,7 +970,7 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "README.md", "# " + project.replace("\r", " ").replace("\n", " ") + "\n\n"
                 + "Generated Android Gradle project by Nice App Factory.\n\n"
                 + "## Build prerequisites\n- JDK 17\n- Gradle 8.9 or newer\n- Android SDK Platform 35 and Android Build Tools\n\n"
-                + "## Build a debug APK\nRun \`gradle assembleDebug\` from this folder. The APK is created at \`app/build/outputs/apk/debug/app-debug.apk\`.\n\n"
+                + "## Build a debug APK\nRun `gradle assembleDebug` from this folder. The APK is created at `app/build/outputs/apk/debug/app-debug.apk`.\n\n"
                 + "This export contains source files only; it does not bundle a Gradle wrapper, JDK, Android SDK, or release signing key. Configure a secure release signing setup separately before publishing.\n");
             writeProjectFile(root, ".gitignore", ".gradle/\n**/build/\nlocal.properties\n.idea/\n*.iml\n*.jks\n*.keystore\n");
             writeProjectFile(root, "app/build.gradle", appGradleFor(project, packageName));
