@@ -1073,7 +1073,8 @@ public class MainActivity extends Activity {
     }
     private String appGradleFor(String project,String pkg) {
         String versionName=loadData(project,"versionName","1.0.0").trim();
-        versionName=versionName.replace("\\\\","").replace("'","").replace("\\n","").replace("\\r","");
+        versionName=versionName.replaceAll("[^A-Za-z0-9._+-]", "");
+        if(versionName.length()>32) versionName=versionName.substring(0,32);
         if(versionName.isEmpty()) versionName="1.0.0";
         int versionCode=parseBoundedInt(loadData(project,"versionCode","1"),1,1,2000000000);
         int minSdk=parseBoundedInt(loadData(project,"minSdk","26"),26,21,35);
