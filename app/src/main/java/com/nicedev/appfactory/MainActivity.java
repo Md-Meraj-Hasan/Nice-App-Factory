@@ -1077,6 +1077,18 @@ public class MainActivity extends Activity {
         }
         return x.append("</LinearLayout>\n").toString();
     }
+    private boolean isValidMavenCoordinate(String value) {
+        return value != null && value.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*:[A-Za-z0-9_][A-Za-z0-9_.+-]*");
+    }
+
+    private boolean hasDependency(JSONArray dependencies, String coordinate) {
+        if (dependencies == null || coordinate == null) return false;
+        for (int i = 0; i < dependencies.length(); i++) {
+            if (coordinate.equals(dependencies.optString(i, ""))) return true;
+        }
+        return false;
+    }
+
     private String appGradleFor(String project,String pkg) {
         String versionName=loadData(project,"versionName","1.0.0").trim();
         versionName=versionName.replaceAll("[^A-Za-z0-9._+-]", "");
@@ -1090,7 +1102,7 @@ public class MainActivity extends Activity {
         try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
         if(a.length()>0) {
             g.append("dependencies {\n");
-            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\n");}
+            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(isValidMavenCoordinate(c))g.append("    implementation '").append(c).append("'\n");}
             g.append("}\n");
         }
         return g.toString();
@@ -1100,7 +1112,7 @@ public class MainActivity extends Activity {
         JSONArray saved;
         try{saved=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException e){saved=new JSONArray();}
         String[] labels=new String[items.length];
-        for(int i=0;i<items.length;i++)labels[i]=(saved.toString().contains(items[i])?"✓  ":"+  ")+items[i];
+        for(int i=0;i<items.length;i++)labels[i]=(hasDependency(saved,items[i])?"✓  ":"+  ")+items[i];
         new AlertDialog.Builder(this).setTitle("Dependency Library · Add / remove").setItems(labels,(d,w)->{
             JSONArray a;try{a=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException e){a=new JSONArray();}
             boolean removed=false;for(int i=0;i<a.length();i++)if(items[w].equals(a.optString(i))){a.remove(i);removed=true;break;}
@@ -1108,9 +1120,9 @@ public class MainActivity extends Activity {
         }).setNeutralButton("Add custom",(d,w)->{
             EditText e=editor("group:artifact:version","",2);
             new AlertDialog.Builder(this).setTitle("Custom Maven dependency").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Add",(x,y)->{
-                String v=e.getText().toString().trim();if(!v.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+")){toast("Invalid Maven coordinate.");return;}
+                String v=e.getText().toString().trim();if(!isValidMavenCoordinate(v)){toast("Invalid Maven coordinate.");return;}
                 JSONArray a;try{a=new JSONArray(loadData(project,"dependencies","[]"));}catch(JSONException z){a=new JSONArray();}
-                if(!a.toString().contains(v))a.put(v);saveData(project,"dependencies",a.toString());openDependencyLibrary(project);
+                if(!hasDependency(a,v))a.put(v);saveData(project,"dependencies",a.toString());openDependencyLibrary(project);
             }).show();
         }).setPositiveButton("Done",null).show();
     }
