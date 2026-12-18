@@ -602,7 +602,7 @@ public class MainActivity extends Activity {
         JSONObject metadata = findProject(project);
         String packageName = metadata == null ? "" : metadata.optString("packageName", "");
         String packagePath = packageName.replace('.', '/');
-        String[] paths = {"settings.gradle","build.gradle","gradle.properties","app/build.gradle","app/src/main/AndroidManifest.xml","app/src/main/java/" + packagePath + "/MainActivity.java","app/src/main/res/layout/activity_main.xml","app/src/main/res/values/strings.xml","app/src/main/res/values/styles.xml","factory/dependencies.json","factory/project-plan.json","factory/project-data.json"};
+        String[] paths = {"README.md",".gitignore","settings.gradle","build.gradle","gradle.properties","app/build.gradle","app/src/main/AndroidManifest.xml","app/src/main/java/" + packagePath + "/MainActivity.java","app/src/main/res/layout/activity_main.xml","app/src/main/res/values/strings.xml","app/src/main/res/values/styles.xml","factory/dependencies.json","factory/project-plan.json","factory/project-data.json"};
         StringBuilder report = new StringBuilder("Generated project inspection\n\n");
         int found = 0;
         for (String path : paths) {
@@ -967,6 +967,13 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "settings.gradle", "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = \"" + safePackagePart(project) + "\"\ninclude ':app'\n");
             writeProjectFile(root, "build.gradle", "plugins { id 'com.android.application' version '8.7.3' apply false }\n");
             writeProjectFile(root, "gradle.properties", "org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8\nandroid.useAndroidX=true\n");
+            writeProjectFile(root, "README.md", "# " + project.replace("\r", " ").replace("\n", " ") + "\n\n"
+                + "Generated Android Gradle project by Nice App Factory.\\n\\n"
+                + "## Build prerequisites\\n- JDK 17\\n- Gradle 8.9 or newer\\n- Android SDK Platform 35 and Android Build Tools\\n\\n"
+                + "## Build a debug APK\\nRun `gradle assembleDebug` + " from this folder. The APK is created at `app/build/outputs/apk/debug/app-debug.apk` + ".\\n\\n"
+                + "This export contains source files only; it does not bundle a Gradle wrapper, JDK, Android SDK, or release signing key. Configure a secure release signing setup separately before publishing.\\n");
+            writeProjectFile(root, ".gitignore", ".gradle/\\n**/build/\\nlocal.properties\\n.idea/\\n*.iml\\n*.jks\\n*.keystore\\n");
+
             writeProjectFile(root, "app/build.gradle", appGradleFor(project, packageName));
             StringBuilder permissionXml=new StringBuilder();
             for(String permission:loadData(project,"permissions","").split("\\n"))
