@@ -673,7 +673,8 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Edit library entry").setView(input)
             .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
                 String value=input.getText().toString().trim();if(value.isEmpty())return;
-                JSONArray items=readLibraryItems(key);if(index>=0&&index<items.length())items.put(index,value);
+                JSONArray original=readLibraryItems(key);JSONArray items=new JSONArray();
+                for(int i=0;i<original.length();i++)items.put(i==index?value:original.opt(i));
                 preferences.edit().putString(key,items.toString()).apply();
                 toast("Library entry updated.");showLibraryEditor(title,key,hint);
             }).show();
