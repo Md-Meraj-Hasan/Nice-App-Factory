@@ -217,8 +217,7 @@ public class MainActivity extends Activity {
             card.setClickable(true);
             card.setFocusable(true);
             card.setOnClickListener(v -> openWorkspace(name));
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);            cardParams.bottomMargin = dp(10);
-            projectList.addView(card, cardParams);
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);            cardParams.bottomMargin = dp(10);            projectList.addView(card, cardParams);
         }
     }
 
@@ -388,7 +387,7 @@ public class MainActivity extends Activity {
     }
 
     private void openVersionHistory(String project) {
-        JSONArray history;try{history=new JSONArray(loadData(project,"history","[]"));}catch(JSONException e){history=new JSONArray();}
+        final JSONArray history;try{history=new JSONArray(loadData(project,"history","[]"));}catch(JSONException e){history=new JSONArray();}
         String[] actions={"Create restore point","Restore a previous version","Clear restore points"};
         new AlertDialog.Builder(this).setTitle("Version History · "+history.length()+" point(s)").setItems(actions,(d,w)->{
             if(w==0){
@@ -437,8 +436,7 @@ public class MainActivity extends Activity {
 
     private void applyProjectTemplate(String project) {
         String[] names = {"Business / Company", "Education / Courses", "Media / Video", "E-commerce / Shop", "Social / Community", "Utility / Tools", "Game / Casual"};        new AlertDialog.Builder(this).setTitle("Choose a starter template").setItems(names, (d, which) -> {
-            String brief, screens, features, schema, rules;
-            JSONArray design = new JSONArray();
+            String brief, screens, features, schema, rules;            JSONArray design = new JSONArray();
             if (which == 0) {
                 brief = "A business app with company information, services, customer enquiries and contact details.";
                 screens = "Home\nServices\nService Details\nEnquiry Form\nAbout\nContact\nSettings";
@@ -657,8 +655,7 @@ public class MainActivity extends Activity {
         box.setPadding(dp(18), dp(8), dp(18), 0);
         EditText schema = editor("Data fields, one per line. Example:\nUser.name: text\nOrder.total: number", loadData(project, "schema", ""), 7);
         EditText rules = editor("Workflow rules, one per line. Example:\nOn Save -> validate required fields", loadData(project, "rules", ""), 6);
-        box.addView(text("DATA SCHEMA", 11, accent, true));
-        box.addView(schema);
+        box.addView(text("DATA SCHEMA", 11, accent, true));        box.addView(schema);
         box.addView(text("WORKFLOW RULES", 11, accent, true));
         box.addView(rules);
         new AlertDialog.Builder(this).setTitle("Data & Logic Studio").setView(box)
@@ -877,8 +874,7 @@ public class MainActivity extends Activity {
             if(child.isDirectory()){zipTree(base,child,zip);continue;}
             String name=base.toURI().relativize(child.toURI()).getPath();zip.putNextEntry(new ZipEntry(name));
             try(InputStream in=new FileInputStream(child)){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)zip.write(b,0,n);}
-            zip.closeEntry();
-        }
+            zip.closeEntry();        }
     }
     private void unzipProject(Uri uri,String project)throws IOException {
         File root=new File(new File(getFilesDir(),"generated-projects"),safePackagePart(project));if(!root.exists()&&!root.mkdirs())throw new IOException("Cannot create project directory");
@@ -1097,8 +1093,7 @@ public class MainActivity extends Activity {
             name = name.replaceAll("[^A-Za-z0-9._-]", "_");
             if (name.isEmpty()) name = "imported_asset";
             File target = new File(assets, System.currentTimeMillis() + "_" + name);
-            try (InputStream in = getContentResolver().openInputStream(uri);
-                 FileOutputStream out = new FileOutputStream(target)) {
+            try (InputStream in = getContentResolver().openInputStream(uri);                 FileOutputStream out = new FileOutputStream(target)) {
                 if (in == null) throw new IOException("Cannot open selected file");
                 byte[] buffer = new byte[8192];
                 int count;
