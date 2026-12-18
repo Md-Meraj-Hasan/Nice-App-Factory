@@ -258,6 +258,10 @@ public class MainActivity extends Activity {
         content.addView(toolsTitle, toolsParams);
 
         addActionTool(content, "▣  App Templates", "Start from ready-made native app blueprints for common app types.", v -> applyProjectTemplate(projectName));
+        addActionTool(content, "⚙  Build Configuration", "Set app ID, version, and Android SDK targets for generated projects.", v -> editBuildConfiguration(projectName));
+        addActionTool(content, "♧  App Permissions", "Choose Android permissions and include them in the generated manifest.", v -> editAppPermissions(projectName));
+        addActionTool(content, "◷  Version History", "Create restore points before major changes and roll back project data.", v -> openVersionHistory(projectName));
+
         addActionTool(content, "▤  Screen Manager", "Add, edit, reorder and remove planned app screens.", v -> manageScreens(projectName));
         addActionTool(content, "⌕  Code Tools", "Find and replace code, format indentation and run source checks.", v -> openCodeTools(projectName));
         addActionTool(content, "⚙  Project Inspector", "Inspect generated files, manifest, resources and source readiness.", v -> inspectGeneratedProject(projectName));
@@ -333,6 +337,82 @@ public class MainActivity extends Activity {
         e.setTextSize(14);
         e.setPadding(dp(12), dp(10), dp(12), dp(10));
         return e;
+    }
+
+    private void editBuildConfiguration(String project) {
+        JSONObject p=findProject(project);
+        LinearLayout form=vertical();form.setPadding(dp(16),dp(8),dp(16),0);
+        EditText appId=editor("com.example.myapp",p==null?"com.example.myapp":p.optString("packageName","com.example.myapp"),2);
+        EditText versionName=editor("1.0.0",loadData(project,"versionName","1.0.0"),2);
+        EditText versionCode=editor("1",loadData(project,"versionCode","1"),2);
+        EditText minSdk=editor("26",loadData(project,"minSdk","26"),2);
+        EditText targetSdk=editor("35",loadData(project,"targetSdk","35"),2);
+        form.addView(text("Application ID",12,accent,true));form.addView(appId);
+        form.addView(text("Version name",12,accent,true));form.addView(versionName);
+        form.addView(text("Version code",12,accent,true));form.addView(versionCode);
+        form.addView(text("Minimum SDK",12,accent,true));form.addView(minSdk);
+        form.addView(text("Target SDK",12,accent,true));form.addView(targetSdk);
+        new AlertDialog.Builder(this).setTitle("Build Configuration").setView(form)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                String id=appId.getText().toString().trim(),vn=versionName.getText().toString().trim();
+                int vc=parseBoundedInt(versionCode.getText().toString(),1,1,2000000000);
+                int min=parseBoundedInt(minSdk.getText().toString(),26,21,35);
+                int target=parseBoundedInt(targetSdk.getText().toString(),35,min,35);
+                if(!id.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")||vn.isEmpty()){toast("Invalid application ID or version name.");return;}
+                JSONArray projects=readProjects();
+                for(int i=0;i<projects.length();i++){JSONObject item=projects.optJSONObject(i);if(item!=null&&project.equals(item.optString("name")))try{item.put("packageName",id);}catch(JSONException ignored){}}
+                preferences.edit().putString(PROJECTS,projects.toString()).apply();
+                saveData(project,"versionName",vn);saveData(project,"versionCode",String.valueOf(vc));
+                saveData(project,"minSdk",String.valueOf(min));saveData(project,"targetSdk",String.valueOf(target));
+                toast("Build settings saved. Regenerate the project to apply.");
+            }).show();
+    }
+
+    private int parseBoundedInt(String value,int fallback,int min,int max) {
+        try{return Math.max(min,Math.min(max,Integer.parseInt(value.trim())));}catch(Exception e){return fallback;}
+    }
+
+    private void editAppPermissions(String project) {
+        final String[] permissions={"android.permission.INTERNET","android.permission.ACCESS_NETWORK_STATE","android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.ACCESS_FINE_LOCATION","android.permission.ACCESS_COARSE_LOCATION","android.permission.POST_NOTIFICATIONS","android.permission.VIBRATE","android.permission.READ_CONTACTS","android.permission.CALL_PHONE","android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_AUDIO"};
+        java.util.HashSet<String> selected=new java.util.HashSet<>();
+        for(String item:loadData(project,"permissions","").split("\\n"))if(!item.trim().isEmpty())selected.add(item.trim());
+        boolean[] checked=new boolean[permissions.length];for(int i=0;i<permissions.length;i++)checked[i]=selected.contains(permissions[i]);
+        new AlertDialog.Builder(this).setTitle("App Permissions")
+            .setMultiChoiceItems(permissions,checked,(d,w,on)->{if(on)selected.add(permissions[w]);else selected.remove(permissions[w]);})
+            .setNeutralButton("Add custom",(d,w)->{
+                EditText custom=editor("android.permission.YOUR_PERMISSION","",2);
+                new AlertDialog.Builder(this).setTitle("Custom permission").setView(custom).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Add",(x,y)->{String value=custom.getText().toString().trim();if(value.matches("android\\.permission\\.[A-Z0-9_]+"))selected.add(value);saveData(project,"permissions",android.text.TextUtils.join("\\n",selected));editAppPermissions(project);}).show();
+            }).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{
+                saveData(project,"permissions",android.text.TextUtils.join("\\n",selected));toast(selected.size()+" permission(s) saved. Regenerate project to apply.");
+            }).show();
+    }
+
+    private void openVersionHistory(String project) {
+        JSONArray history;try{history=new JSONArray(loadData(project,"history","[]"));}catch(JSONException e){history=new JSONArray();}
+        String[] actions={"Create restore point","Restore a previous version","Clear restore points"};
+        new AlertDialog.Builder(this).setTitle("Version History · "+history.length()+" point(s)").setItems(actions,(d,w)->{
+            if(w==0){
+                try{
+                    JSONObject point=new JSONObject(),data=new JSONObject();point.put("created",System.currentTimeMillis());
+                    for(String field:projectDataFields())data.put(field,loadData(project,field,""));
+                    point.put("data",data);history.put(point);while(history.length()>10)history.remove(0);
+                    saveData(project,"history",history.toString());toast("Restore point created.");
+                }catch(JSONException e){toast("Could not create restore point.");}
+            }else if(w==1)restoreVersionPoint(project,history);else{saveData(project,"history","[]");toast("Restore points cleared.");}
+        }).setNegativeButton("Close",null).show();
+    }
+
+    private void restoreVersionPoint(String project,JSONArray history) {
+        if(history.length()==0){toast("No restore points available.");return;}
+        String[] labels=new String[history.length()];
+        for(int i=0;i<history.length();i++){JSONObject p=history.optJSONObject(i);long t=p==null?0:p.optLong("created");labels[i]="Restore point "+(i+1)+" · "+android.text.format.DateFormat.format("yyyy-MM-dd HH:mm",t);}
+        new AlertDialog.Builder(this).setTitle("Choose restore point").setItems(labels,(d,w)->{
+            JSONObject point=history.optJSONObject(w),data=point==null?null:point.optJSONObject("data");
+            if(data==null){toast("Invalid restore point.");return;}
+            JSONArray names=data.names();if(names!=null)for(int i=0;i<names.length();i++){String key=names.optString(i);saveData(project,key,data.optString(key,""));}
+            toast("Project data restored. Regenerate native files to apply.");
+        }).setNegativeButton("Cancel",null).show();
     }
 
     private void applyProjectTemplate(String project) {
@@ -1159,7 +1239,7 @@ public class MainActivity extends Activity {
     }
 
     private String[] projectDataFields() {
-        return new String[]{"brief","screens","features","source","design","schema","rules","dependencies"};
+        return new String[]{"brief","screens","features","source","design","schema","rules","dependencies","versionName","versionCode","minSdk","targetSdk","permissions"};
     }
 
     private void transferProjectData(String from, String to) {
