@@ -1077,36 +1077,228 @@ public class MainActivity extends Activity {
     }
 
     private void openProjectFiles(String project) {
-        File root = new File(new File(getFilesDir(), "generated-projects"), safePackagePart(project));
+        File root = generatedProjectFolder(project);
         if (!root.exists()) {
             new AlertDialog.Builder(this).setTitle("Project files")
                 .setMessage("No generated source folder exists yet. Run Generate Native Project first.")
-                .setPositiveButton("OK", null).show();
+                .setPositiveButton("Generate now", (d,w) -> generateNativeProject(project))
+                .setNegativeButton("Close", null).show();
             return;
         }
-        showDirectoryContents(root, project + " · Files");
+        showProjectFileManager(root, project, "");
     }
 
-    private void showDirectoryContents(File directory, String title) {
-        if (directory == null || !directory.exists()) {
-            toast("No files found.");
-            return;
-        }
-        File[] files = directory.listFiles();
-        if (files == null || files.length == 0) {
-            new AlertDialog.Builder(this).setTitle(title).setMessage("This folder is empty.")
-                .setPositiveButton("OK", null).show();
-            return;
+    private boolean isInsideProjectRoot(File root, File target) {
+        try {
+            String base = root.getCanonicalPath();
+            String path = target.getCanonicalPath();
+            return path.equals(base) || path.startsWith(base + File.separator);
+        } catch (IOException e) { return false; }
+    }
+
+    private boolean validChildName(String name) {
+        return name != null && !name.trim().isEmpty()
+            && !name.equals(".") && !name.equals("..")
+            && !name.contains("/") && !name.contains("\\")
+            && !name.matches(".*[<>:\"|?*].*");
+    }
+
+    private void showProjectFileManager(File root, String project, String filter) {
+        if (!root.exists() || !root.isDirectory() || !isInsideProjectRoot(root, root)) {
+            toast("Project folder is unavailable."); return;
         }
         java.util.ArrayList<File> all = new java.util.ArrayList<>();
-        collectFiles(directory, all);
-        String[] labels = new String[all.size()];
-        for (int i=0;i<all.size();i++) {
-            String relative = directory.toURI().relativize(all.get(i).toURI()).getPath();
-            labels[i] = relative + "  (" + all.get(i).length() + " bytes)";
+        collectFiles(root, all);
+        final String query = filter == null ? "" : filter.trim().toLowerCase(java.util.Locale.ROOT);
+        java.util.ArrayList<File> visible = new java.util.ArrayList<>();
+        for (File file : all) {
+            String relative = root.toURI().relativize(file.toURI()).getPath();
+            if (query.isEmpty() || relative.toLowerCase(java.util.Locale.ROOT).contains(query)) visible.add(file);
         }
-        new AlertDialog.Builder(this).setTitle(title).setItems(labels, (d,which) -> previewStoredFile(all.get(which)))
-            .setNegativeButton("Close", null).show();
+        String[] labels = new String[visible.size()];
+        for (int i=0;i<visible.size();i++) {
+            File file = visible.get(i);
+            String relative = root.toURI().relativize(file.toURI()).getPath();
+            labels[i] = relative + "   ·   " + formatFileSize(file.length());
+        }
+        String heading = project + " · Project Files" + (query.isEmpty() ? "" : " · Search: " + filter);
+        String[] actions = {"＋ New file", "▣ New folder", "⌕ Search files", "↻ Refresh"};
+        new AlertDialog.Builder(this).setTitle(heading)
+            .setItems(labels, (d,which) -> showProjectFileActions(root, project, visible.get(which)))
+            .setNeutralButton("Manage", (d,w) -> new AlertDialog.Builder(this).setTitle("Project file tools")
+                .setItems(actions, (x,which) -> {
+                    if (which == 0) createProjectFile(root, project);
+                    else if (which == 1) createProjectFolder(root, project);
+                    else if (which == 2) searchProjectFiles(root, project);
+                    else showProjectFileManager(root, project, "");
+                }).show())
+            .setNegativeButton("Close", null)
+            .setOnCancelListener(d -> { })
+            .show();
+        if (visible.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle("No matching files")
+                .setMessage(query.isEmpty() ? "This project folder has no files yet." : "No files match your search.")
+                .setPositiveButton("File tools", (d,w) -> new AlertDialog.Builder(this).setTitle("Project file tools")
+                    .setItems(actions, (x,which) -> {
+                        if (which == 0) createProjectFile(root, project);
+                        else if (which == 1) createProjectFolder(root, project);
+                        else if (which == 2) searchProjectFiles(root, project);
+                        else showProjectFileManager(root, project, "");
+                    }).show())
+                .setNegativeButton("Close", null).show();
+        }
+    }
+
+    private String formatFileSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        return String.format(java.util.Locale.ROOT, "%.2f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private void searchProjectFiles(File root, String project) {
+        EditText input = editor("File name or path contains…", "", 1);
+        new AlertDialog.Builder(this).setTitle("Search project files").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Search", (d,w) ->
+                showProjectFileManager(root, project, input.getText().toString())).show();
+    }
+
+    private void showProjectFileActions(File root, String project, File file) {
+        if (!isInsideProjectRoot(root, file) || !file.isFile()) { toast("Invalid project file."); return; }
+        String[] actions = {"Edit / Open", "Rename", "Duplicate", "Delete", "File details"};
+        new AlertDialog.Builder(this).setTitle(file.getName()).setItems(actions, (d,which) -> {
+            if (which == 0) editProjectFile(root, project, file);
+            else if (which == 1) renameProjectFile(root, project, file);
+            else if (which == 2) duplicateProjectFile(root, project, file);
+            else if (which == 3) deleteProjectFile(root, project, file);
+            else showProjectFileDetails(root, file);
+        }).show();
+    }
+
+    private void createProjectFile(File root, String project) {
+        EditText input = editor("Example: app/src/main/java/Example.java", "", 2);
+        new AlertDialog.Builder(this).setTitle("Create project file").setMessage("Use a relative path. Missing folders are created automatically.")
+            .setView(input).setNegativeButton("Cancel", null).setPositiveButton("Create", (d,w) -> {
+                String relative = input.getText().toString().trim();
+                if (relative.isEmpty() || relative.startsWith("/") || relative.contains("\\") || relative.contains("..")) {
+                    toast("Enter a safe relative file path."); return;
+                }
+                File target = new File(root, relative);
+                if (!isInsideProjectRoot(root, target) || target.equals(root)) { toast("Path is outside the project."); return; }
+                try {
+                    File parent = target.getParentFile();
+                    if (parent != null && !parent.exists() && !parent.mkdirs()) throw new IOException("Could not create folders");
+                    if (!target.createNewFile()) { toast("A file with this name already exists."); return; }
+                    toast("File created."); editProjectFile(root, project, target);
+                } catch (Exception e) { toast("Create failed: " + e.getMessage()); }
+            }).show();
+    }
+
+    private void createProjectFolder(File root, String project) {
+        EditText input = editor("Example: app/src/main/res/drawable", "", 1);
+        new AlertDialog.Builder(this).setTitle("Create project folder").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Create", (d,w) -> {
+                String relative = input.getText().toString().trim();
+                if (relative.isEmpty() || relative.startsWith("/") || relative.contains("\\") || relative.contains("..")) {
+                    toast("Enter a safe relative folder path."); return;
+                }
+                File folder = new File(root, relative);
+                if (!isInsideProjectRoot(root, folder) || folder.equals(root)) { toast("Path is outside the project."); return; }
+                if (folder.exists()) { toast("That path already exists."); return; }
+                if (folder.mkdirs()) { toast("Folder created."); showProjectFileManager(root, project, ""); }
+                else toast("Could not create folder.");
+            }).show();
+    }
+
+    private boolean isEditableProjectText(File file) {
+        String n = file.getName().toLowerCase(java.util.Locale.ROOT);
+        String[] extensions = {".java",".kt",".xml",".gradle",".kts",".json",".txt",".md",".html",".htm",".css",".js",".properties",".pro",".yml",".yaml",".sql",".csv",".sh",".bat",".toml",".gitignore"};
+        if (n.equals("dockerfile") || n.equals("makefile")) return true;
+        for (String ext : extensions) if (n.endsWith(ext)) return true;
+        return false;
+    }
+
+    private void editProjectFile(File root, String project, File file) {
+        try {
+            if (!isInsideProjectRoot(root, file) || !file.isFile()) throw new IOException("Invalid file path");
+            if (!isEditableProjectText(file)) {
+                new AlertDialog.Builder(this).setTitle("Binary / unsupported file")
+                    .setMessage("This file type is protected from text editing. You can still rename, duplicate or delete it.")
+                    .setPositiveButton("OK", null).show(); return;
+            }
+            if (file.length() > 2L * 1024L * 1024L) {
+                toast("Files larger than 2 MB are not opened in the text editor."); return;
+            }
+            String body = new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+            EditText input = editor("Edit " + file.getName(), body, 18);
+            input.setTypeface(Typeface.MONOSPACE);
+            input.setTextSize(13);
+            input.setEnabled(true);
+            input.setSingleLine(false);
+            new AlertDialog.Builder(this).setTitle("Editor · " + file.getName()).setView(input)
+                .setNegativeButton("Cancel", null).setNeutralButton("Save", (d,w) -> {
+                    try {
+                        if (!isInsideProjectRoot(root, file) || !file.isFile()) throw new IOException("File changed or moved");
+                        File temp = new File(file.getParentFile(), file.getName() + ".nice-tmp");
+                        try (FileOutputStream out = new FileOutputStream(temp)) {
+                            out.write(input.getText().toString().getBytes(StandardCharsets.UTF_8));
+                            out.flush();
+                            out.getFD().sync();
+                        }
+                        if (file.exists() && !file.delete()) { temp.delete(); throw new IOException("Could not replace original file"); }
+                        if (!temp.renameTo(file)) { temp.delete(); throw new IOException("Could not save updated file"); }
+                        toast("File saved successfully.");
+                    } catch (Exception e) { toast("Save failed: " + e.getMessage()); }
+                }).show();
+        } catch (Exception e) { toast("Could not open file: " + e.getMessage()); }
+    }
+
+    private void renameProjectFile(File root, String project, File file) {
+        EditText input = editor("New file name", file.getName(), 1);
+        new AlertDialog.Builder(this).setTitle("Rename file").setView(input)
+            .setNegativeButton("Cancel", null).setPositiveButton("Rename", (d,w) -> {
+                String name = input.getText().toString().trim();
+                if (!validChildName(name)) { toast("Enter a valid file name without folders."); return; }
+                File target = new File(file.getParentFile(), name);
+                if (!isInsideProjectRoot(root, target) || target.exists()) { toast("Target exists or is outside the project."); return; }
+                if (file.renameTo(target)) { toast("File renamed."); showProjectFileManager(root, project, ""); }
+                else toast("Rename failed.");
+            }).show();
+    }
+
+    private void duplicateProjectFile(File root, String project, File file) {
+        String name = file.getName();
+        int dot = name.lastIndexOf('.');
+        String copyName = dot > 0 ? name.substring(0,dot) + "_copy" + name.substring(dot) : name + "_copy";
+        File target = new File(file.getParentFile(), copyName);
+        int suffix = 2;
+        while (target.exists() && suffix < 1000) {
+            String candidate = dot > 0 ? name.substring(0,dot) + "_copy" + suffix + name.substring(dot) : name + "_copy" + suffix;
+            target = new File(file.getParentFile(), candidate); suffix++;
+        }
+        if (!isInsideProjectRoot(root, target)) { toast("Invalid target path."); return; }
+        try (InputStream in = new FileInputStream(file); FileOutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            toast("File duplicated."); showProjectFileManager(root, project, "");
+        } catch (Exception e) { toast("Duplicate failed: " + e.getMessage()); }
+    }
+
+    private void deleteProjectFile(File root, String project, File file) {
+        new AlertDialog.Builder(this).setTitle("Delete file?")
+            .setMessage("This permanently deletes " + file.getName() + " from this project.")
+            .setNegativeButton("Cancel", null).setPositiveButton("Delete", (d,w) -> {
+                if (!isInsideProjectRoot(root, file) || !file.isFile()) { toast("Invalid file."); return; }
+                if (file.delete()) { toast("File deleted."); showProjectFileManager(root, project, ""); }
+                else toast("Could not delete file.");
+            }).show();
+    }
+
+    private void showProjectFileDetails(File root, File file) {
+        String relative = root.toURI().relativize(file.toURI()).getPath();
+        String info = "Path: " + relative + "\nSize: " + formatFileSize(file.length())
+            + "\nType: " + (isEditableProjectText(file) ? "Text / source" : "Binary / protected")
+            + "\nLast modified: " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date(file.lastModified()));
+        new AlertDialog.Builder(this).setTitle("File details").setMessage(info).setPositiveButton("OK", null).show();
     }
 
     private void collectFiles(File directory, java.util.ArrayList<File> output) {
@@ -1116,27 +1308,6 @@ public class MainActivity extends Activity {
         for (File child : children) {
             if (child.isDirectory()) collectFiles(child, output);
             else output.add(child);
-        }
-    }
-
-    private void previewStoredFile(File file) {
-        try {
-            long length = file.length();
-            if (length > 1024 * 1024) {
-                new AlertDialog.Builder(this).setTitle(file.getName())
-                    .setMessage("File is larger than 1 MB. It is stored locally but text preview is limited.")
-                    .setPositiveButton("OK", null).show();
-                return;
-            }
-            byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
-            String body = new String(bytes, StandardCharsets.UTF_8);
-            EditText view = editor(file.getName(), body, 14);
-            view.setTypeface(Typeface.MONOSPACE);
-            view.setEnabled(false);
-            new AlertDialog.Builder(this).setTitle(file.getName()).setView(view)
-                .setPositiveButton("Close", null).show();
-        } catch (Exception e) {
-            toast("Could not open file: " + e.getMessage());
         }
     }
 
