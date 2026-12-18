@@ -895,10 +895,23 @@ public class MainActivity extends Activity {
         JSONObject metadata = findProject(project);
         if (metadata == null) { toast("Project not found."); return; }
         String packageName = metadata.optString("packageName", "com.example.myapp");
+        if (!packageName.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) {
+            new AlertDialog.Builder(this).setTitle("Project cannot be generated")
+                .setMessage("The Application ID is invalid. Open Build Configuration and enter a valid ID such as com.example.myapp.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
         String packagePath = packageName.replace('.', '/');
         File root = new File(new File(getFilesDir(), "generated-projects"), safePackagePart(project));
         try {
             String source = loadData(project, "source", defaultSource(project));
+            String sourcePackage = extractJavaPackage(source);
+            if (!packageName.equals(sourcePackage)) {
+                new AlertDialog.Builder(this).setTitle("Package mismatch")
+                    .setMessage("The saved MainActivity.java package does not match the project's Application ID.\\n\\nProject ID: " + packageName + "\\nSource package: " + (sourcePackage.isEmpty() ? "(missing)" : sourcePackage) + "\\n\\nUpdate the package declaration in Code Studio, or reset the source to the generated default before generating.")
+                    .setPositiveButton("OK", null).show();
+                return;
+            }
             String escapedName = project.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
             writeProjectFile(root, "settings.gradle", "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }\nrootProject.name = \"" + safePackagePart(project) + "\"\ninclude ':app'\n");
             writeProjectFile(root, "build.gradle", "plugins { id 'com.android.application' version '8.7.3' apply false }\n");
@@ -933,6 +946,13 @@ public class MainActivity extends Activity {
     }
 
 
+
+    private String extractJavaPackage(String source) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+            .compile("(?m)^\\\\s*package\\\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\\\.[A-Za-z_][A-Za-z0-9_]*)*)\\\\s*;")
+            .matcher(source == null ? "" : source);
+        return matcher.find() ? matcher.group(1) : "";
+    }
 
     private JSONObject buildProjectDataSnapshot(String project, JSONObject metadata) throws JSONException {
         JSONObject snapshot = new JSONObject();
@@ -1001,11 +1021,13 @@ public class MainActivity extends Activity {
         return x.append("</LinearLayout>\n").toString();
     }
     private String appGradleFor(String project,String pkg) {
-        String versionName=loadData(project,"versionName","1.0.0").replace("'","").replace("\\n","");
+        String versionName=loadData(project,"versionName","1.0.0").trim();
+        versionName=versionName.replace("\\\\","").replace("'","").replace("\\n","").replace("\\r","");
+        if(versionName.isEmpty()) versionName="1.0.0";
         int versionCode=parseBoundedInt(loadData(project,"versionCode","1"),1,1,2000000000);
         int minSdk=parseBoundedInt(loadData(project,"minSdk","26"),26,21,35);
         int targetSdk=parseBoundedInt(loadData(project,"targetSdk","35"),35,minSdk,35);
-        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\\nandroid { namespace '"+pkg+"'; compileSdk 35; defaultConfig { applicationId '"+pkg+"'; minSdk "+minSdk+"; targetSdk "+targetSdk+"; versionCode "+versionCode+"; versionName '"+versionName+"' } }\\n");
+        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\\nandroid {\\n    namespace '"+pkg+"'\\n    compileSdk 35\\n    defaultConfig { applicationId '"+pkg+"'; minSdk "+minSdk+"; targetSdk "+targetSdk+"; versionCode "+versionCode+"; versionName '"+versionName+"' }\\n    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }\\n}\\n");
         JSONArray a;
         try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
         if(a.length()>0) {
