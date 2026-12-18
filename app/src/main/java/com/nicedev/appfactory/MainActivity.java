@@ -642,12 +642,34 @@ public class MainActivity extends Activity {
         LinearLayout box = vertical();
         box.setPadding(dp(16), dp(6), dp(16), 0);
         box.addView(text("MainActivity.java  ·  Java source", 12, accent, true));
+        addActionTool(box, "▤  Insert from Nice Library", "Insert a saved Java snippet at the current cursor position.", v -> insertLibrarySnippet(source));
         box.addView(source, new LinearLayout.LayoutParams(-1, dp(390)));
         new AlertDialog.Builder(this).setTitle("Code Studio")
             .setView(box).setNegativeButton("Close", null).setPositiveButton("Save source", (d,w) -> {
                 saveData(project, "source", source.getText().toString());
                 toast("Java source saved.");
             }).show();
+    }
+
+    private void insertLibrarySnippet(EditText target) {
+        JSONArray snippets = readLibraryItems("library_snippets");
+        if (snippets.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("Code Snippet Library")
+                .setMessage("Your snippet library is empty. Add Java snippets in Libraries & Assets first.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] entries = new String[snippets.length()];
+        for (int i = 0; i < snippets.length(); i++) entries[i] = snippets.optString(i);
+        new AlertDialog.Builder(this).setTitle("Insert Java Snippet")
+            .setItems(entries, (dialog, index) -> {
+                String snippet = entries[index];
+                int start = Math.max(0, target.getSelectionStart());
+                int end = Math.max(start, target.getSelectionEnd());
+                target.getText().replace(start, end, snippet);
+                target.setSelection(Math.min(start + snippet.length(), target.length()));
+                toast("Snippet inserted at cursor.");
+            }).setNegativeButton("Cancel", null).show();
     }
 
     private void openDataStudio(String project) {
