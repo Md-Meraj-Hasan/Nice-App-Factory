@@ -257,6 +257,11 @@ public class MainActivity extends Activity {
         toolsParams.topMargin = dp(24);
         content.addView(toolsTitle, toolsParams);
 
+        addActionTool(content, "▣  App Templates", "Start from ready-made native app blueprints for common app types.", v -> applyProjectTemplate(projectName));
+        addActionTool(content, "▤  Screen Manager", "Add, edit, reorder and remove planned app screens.", v -> manageScreens(projectName));
+        addActionTool(content, "⌕  Code Tools", "Find and replace code, format indentation and run source checks.", v -> openCodeTools(projectName));
+        addActionTool(content, "⚙  Project Inspector", "Inspect generated files, manifest, resources and source readiness.", v -> inspectGeneratedProject(projectName));
+        addActionTool(content, "▧  Sync Library Assets", "Copy imported images, fonts and media into this project.", v -> syncLibraryAssets(projectName));
         addActionTool(content, "✦  AI Architect", "Describe your app idea, users, screens and core features.", v -> openArchitect(projectName));
         addActionTool(content, "▦  Visual Designer", "Add native UI components to your screen blueprint.", v -> openDesigner(projectName));
         addActionTool(content, "{ }  Code Studio", "Edit and save the generated native Java activity source.", v -> openCodeStudio(projectName));
@@ -330,7 +335,194 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    private void openArchitect(String project) {
+    private void applyProjectTemplate(String project) {
+        String[] names = {"Business / Company", "Education / Courses", "Media / Video", "E-commerce / Shop", "Social / Community", "Utility / Tools", "Game / Casual"};
+        new AlertDialog.Builder(this).setTitle("Choose a starter template").setItems(names, (d, which) -> {
+            String brief, screens, features, schema, rules;
+            JSONArray design = new JSONArray();
+            if (which == 0) {
+                brief = "A business app with company information, services, customer enquiries and contact details.";
+                screens = "Home\nServices\nService Details\nEnquiry Form\nAbout\nContact\nSettings";
+                features = "Company profile\nService catalogue\nCustomer enquiry form\nCall and email actions\nBusiness hours";
+                schema = "Service.id: number\nService.title: text\nService.description: text\nEnquiry.name: text\nEnquiry.phone: text\nEnquiry.message: text";
+                rules = "On Enquiry Submit -> validate required fields\nOn Call -> open phone dialer\nOn Email -> open email composer";
+            } else if (which == 1) {
+                brief = "An education app with courses, lessons, progress tracking and learner profiles.";
+                screens = "Home\nCourse Catalogue\nCourse Details\nLesson Player\nMy Progress\nProfile";
+                features = "Course categories\nLesson list\nProgress tracking\nBookmarks\nLearner profile";
+                schema = "Course.id: number\nCourse.title: text\nLesson.courseId: number\nLesson.title: text\nProgress.lessonId: number\nProgress.completed: boolean";
+                rules = "On Lesson Complete -> save progress\nOn Course Select -> open course details\nOn Bookmark -> toggle saved lesson";
+            } else if (which == 2) {
+                brief = "A media app for browsing and playing video or audio content.";
+                screens = "Home\nBrowse\nSearch\nPlayer\nDownloads\nPlaylists\nSettings";
+                features = "Media catalogue\nSearch and filters\nPlayback screen\nPlaylists\nDownload history";
+                schema = "Media.id: number\nMedia.title: text\nMedia.uri: text\nPlaylist.name: text\nPlaylist.mediaIds: list";
+                rules = "On Media Select -> open player\nOn Playlist Add -> save media reference\nOn Download -> check available storage";
+            } else if (which == 3) {
+                brief = "An online shop app with product catalogue, cart, checkout and order history.";
+                screens = "Home\nCategories\nProduct Details\nCart\nCheckout\nOrders\nProfile";
+                features = "Product catalogue\nProduct search\nShopping cart\nOrder placement\nOrder history";
+                schema = "Product.id: number\nProduct.name: text\nProduct.price: number\nCartItem.productId: number\nCartItem.quantity: number\nOrder.status: text";
+                rules = "On Add To Cart -> update cart quantity\nOn Checkout -> validate cart\nOn Order Submit -> create order";
+            } else if (which == 4) {
+                brief = "A community app with member profiles, posts, comments and notifications.";
+                screens = "Feed\nExplore\nCreate Post\nPost Details\nMessages\nNotifications\nProfile";
+                features = "Member profiles\nCreate posts\nComments\nLikes\nNotifications";
+                schema = "User.id: number\nUser.name: text\nPost.id: number\nPost.authorId: number\nComment.postId: number\nNotification.read: boolean";
+                rules = "On Like -> toggle reaction\nOn Comment -> validate and save\nOn Notification Open -> mark as read";
+            } else if (which == 5) {
+                brief = "A utility app that groups useful tools, preferences and recent activity.";
+                screens = "Home\nAll Tools\nTool Details\nHistory\nFavorites\nSettings";
+                features = "Tool catalogue\nFavorites\nRecent history\nPreferences\nShare results";
+                schema = "Tool.id: number\nTool.name: text\nFavorite.toolId: number\nHistory.toolId: number\nHistory.createdAt: date";
+                rules = "On Favorite -> toggle saved tool\nOn Tool Run -> append history\nOn Clear History -> confirm then delete";
+            } else {
+                brief = "A casual game app with a home screen, gameplay, score tracking and settings.";
+                screens = "Game Home\nGameplay\nPause\nResults\nLeaderboard\nSettings";
+                features = "Start and pause game\nScore tracking\nBest score\nSound controls\nRestart game";
+                schema = "Player.id: number\nPlayer.name: text\nGame.score: number\nGame.bestScore: number\nSettings.soundEnabled: boolean";
+                rules = "On Game Start -> reset current score\nOn Game Over -> update best score\nOn Pause -> suspend game loop";
+            }
+            design.put("Text"); design.put("Button"); design.put("Text input");
+            saveData(project, "brief", brief); saveData(project, "screens", screens);
+            saveData(project, "features", features); saveData(project, "schema", schema);
+            saveData(project, "rules", rules); saveData(project, "design", design.toString());
+            toast("Template applied. Customize it in Architect and Designer.");
+            openWorkspace(project);
+        }).setNegativeButton("Cancel", null).show();
+    }
+
+    private void manageScreens(String project) {
+        EditText input = editor("One screen name per line", loadData(project, "screens", "Home\nSettings"), 12);
+        new AlertDialog.Builder(this).setTitle("Screen Manager").setMessage("Edit the screen list. Keep one screen per line.")
+            .setView(input).setNeutralButton("Add screen", (d,w) -> {
+                EditText name = editor("New screen name", "", 2);
+                new AlertDialog.Builder(this).setTitle("Add screen").setView(name)
+                    .setNegativeButton("Cancel", null).setPositiveButton("Add", (x,y) -> {
+                        String value = name.getText().toString().trim();
+                        if (!value.isEmpty()) {
+                            String current = input.getText().toString().trim();
+                            input.setText(current.isEmpty() ? value : current + "\n" + value);
+                            manageScreensWithText(project, input.getText().toString());
+                        }
+                    }).show();
+            }).setNegativeButton("Cancel", null).setPositiveButton("Save", (d,w) -> {
+                manageScreensWithText(project, input.getText().toString());
+            }).show();
+    }
+
+    private void manageScreensWithText(String project, String value) {
+        java.util.LinkedHashSet<String> unique = new java.util.LinkedHashSet<>();
+        for (String line : value.split("\\r?\\n")) if (!line.trim().isEmpty()) unique.add(line.trim());
+        saveData(project, "screens", android.text.TextUtils.join("\n", unique));
+        toast(unique.size() + " screens saved.");
+        manageScreens(project);
+    }
+
+    private void openCodeTools(String project) {
+        String[] actions = {"Find in source", "Find and replace", "Auto-indent source", "Check braces and quotes"};
+        new AlertDialog.Builder(this).setTitle("Code Tools").setItems(actions, (d, which) -> {
+            String source = loadData(project, "source", defaultSource(project));
+            if (which == 0 || which == 1) {
+                LinearLayout form = vertical(); form.setPadding(dp(16), dp(8), dp(16), 0);
+                EditText find = editor("Text to find", "", 2); form.addView(find);
+                EditText replace = null;
+                if (which == 1) { replace = editor("Replace with", "", 2); form.addView(replace); }
+                final EditText replacement = replace;
+                new AlertDialog.Builder(this).setTitle(which == 0 ? "Find in source" : "Find and replace").setView(form)
+                    .setNegativeButton("Cancel", null).setPositiveButton("Run", (x,y) -> {
+                        String term = find.getText().toString();
+                        if (term.isEmpty()) { toast("Enter text to find."); return; }
+                        if (replacement == null) {
+                            int count = 0, from = 0;
+                            while ((from = source.indexOf(term, from)) >= 0) { count++; from += term.length(); }
+                            new AlertDialog.Builder(this).setTitle("Search results").setMessage(count + " match(es) found in MainActivity.java.").setPositiveButton("OK", null).show();
+                        } else {
+                            String changed = source.replace(term, replacement.getText().toString());
+                            saveData(project, "source", changed);
+                            toast("Replaced " + ((source.length() - source.replace(term, "").length()) / Math.max(1, term.length())) + " occurrence(s).");
+                        }
+                    }).show();
+            } else if (which == 2) {
+                String[] lines = source.split("\\n", -1); StringBuilder formatted = new StringBuilder(); int depth = 0;
+                for (String line : lines) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("}") || trimmed.startsWith(");")) depth = Math.max(0, depth - 1);
+                    for (int i=0;i<depth;i++) formatted.append("    ");
+                    formatted.append(trimmed).append("\n");
+                    if (trimmed.endsWith("{")) depth++;
+                }
+                saveData(project, "source", formatted.toString());
+                toast("Basic indentation applied. Review the source before building.");
+            } else {
+                String result = checkSourceDelimiters(source);
+                new AlertDialog.Builder(this).setTitle("Source delimiter check").setMessage(result).setPositiveButton("OK", null).show();
+            }
+        }).show();
+    }
+
+    private String checkSourceDelimiters(String source) {
+        java.util.ArrayDeque<Character> stack = new java.util.ArrayDeque<>();
+        boolean string = false, character = false, lineComment = false, blockComment = false, escape = false;
+        for (int i=0;i<source.length();i++) {
+            char c = source.charAt(i), next = i+1<source.length() ? source.charAt(i+1) : '\\0';
+            if (lineComment) { if (c=='\\n') lineComment=false; continue; }
+            if (blockComment) { if (c=='*' && next=='/') { blockComment=false; i++; } continue; }
+            if (string || character) {
+                if (escape) { escape=false; continue; }
+                if (c=='\\\\') { escape=true; continue; }
+                if (string && c=='"') string=false;
+                else if (character && c=='\\'') character=false;
+                continue;
+            }
+            if (c=='/' && next=='/') { lineComment=true; i++; continue; }
+            if (c=='/' && next=='*') { blockComment=true; i++; continue; }
+            if (c=='"') { string=true; continue; }
+            if (c=='\\'') { character=true; continue; }
+            if (c=='{' || c=='(' || c=='[') stack.push(c);
+            else if (c=='}' || c==')' || c==']') {
+                if (stack.isEmpty()) return "Unexpected closing delimiter at character " + i + ".";
+                char open = stack.pop();
+                if (!((open=='{'&&c=='}')||(open=='('&&c==')')||(open=='['&&c==']'))) return "Mismatched delimiter at character " + i + ".";
+            }
+        }
+        if (string || character || blockComment) return "Unclosed string, character literal or block comment.";
+        return stack.isEmpty() ? "✓ Braces, brackets and parentheses are balanced." : "✗ " + stack.size() + " unclosed delimiter(s) remain.";
+    }
+
+    private void inspectGeneratedProject(String project) {
+        File root = generatedProjectFolder(project);
+        String[] paths = {"settings.gradle","build.gradle","gradle.properties","app/build.gradle","app/src/main/AndroidManifest.xml","app/src/main/java/" + findProject(project).optString("packageName","com.example.myapp").replace('.','/') + "/MainActivity.java","app/src/main/res/layout/activity_main.xml","factory/project-plan.json","factory/project-data.json"};
+        StringBuilder report = new StringBuilder("Generated project inspection\\n\\n");
+        int found = 0;
+        for (String path : paths) {
+            File file = new File(root, path);
+            boolean ok = file.isFile() && file.length() > 0;
+            if (ok) found++;
+            report.append(ok ? "✓ " : "✗ ").append(path).append(ok ? "  (" + file.length() + " bytes)" : "  missing").append("\\n");
+        }
+        report.append("\\n").append(found).append("/").append(paths.length).append(" required files found.");
+        report.append("\\nThis is a file-structure inspection, not a Gradle build.");
+        new AlertDialog.Builder(this).setTitle("Project Inspector").setMessage(report.toString())
+            .setNeutralButton("Generate / refresh", (d,w) -> generateNativeProject(project))
+            .setPositiveButton("Close", null).show();
+    }
+
+    private void syncLibraryAssets(String project) {
+        File source = new File(libraryRoot(), "assets");
+        if (!source.exists() || source.listFiles() == null || source.listFiles().length == 0) {
+            toast("Nice Library has no imported assets yet."); return;
+        }
+        File target = new File(generatedProjectFolder(project), "app/src/main/assets");
+        try {
+            copyAssetTree(source, target);
+            java.util.ArrayList<File> files = new java.util.ArrayList<>();
+            collectFiles(target, files);
+            toast(files.size() + " asset file(s) synced into this project.");
+        } catch (IOException e) { toast("Asset sync failed: " + e.getMessage()); }
+    }
+
+    private String defaultSource(String project) {
         LinearLayout box = vertical();
         box.setPadding(dp(18), dp(8), dp(18), 0);
         EditText brief = editor("What should this app do?", loadData(project, "brief", ""), 5);
