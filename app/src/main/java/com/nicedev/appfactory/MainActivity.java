@@ -472,6 +472,7 @@ public class MainActivity extends Activity {
             writeProjectFile(root, "app/src/main/res/values/strings.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><string name=\"app_name\">" + escapedName + "</string></resources>\n");
             writeProjectFile(root, "app/src/main/res/values/styles.xml", "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources><style name=\"AppTheme\" parent=\"android:style/Theme.Material.Light.NoActionBar\" /></resources>\n");
             writeProjectFile(root, "factory/dependencies.json", loadData(project, "dependencies", "[]"));
+            writeProjectFile(root, "factory/project-data.json", buildProjectDataSnapshot(project, metadata).toString(2));
             copyAssetTree(new File(libraryRoot(), "assets"), new File(root, "app/src/main/assets"));
             writeProjectFile(root, "factory/project-plan.json", new JSONObject()
                 .put("name", project).put("packageName", packageName)
@@ -491,6 +492,52 @@ public class MainActivity extends Activity {
     }
 
 
+
+    private JSONObject buildProjectDataSnapshot(String project, JSONObject metadata) throws JSONException {
+        JSONObject snapshot = new JSONObject();
+        snapshot.put("formatVersion", 1);
+        snapshot.put("project", new JSONObject(metadata.toString()));
+        JSONObject data = new JSONObject();
+        String[] fields = {"brief", "screens", "features", "source", "design", "schema", "rules", "dependencies"};
+        for (String field : fields) data.put(field, loadData(project, field, field.equals("design") || field.equals("dependencies") ? "[]" : ""));
+        snapshot.put("data", data);
+        return snapshot;
+    }
+
+    private void restoreProjectDataSnapshot(File root, String project) throws Exception {
+        File file = new File(root, "factory/project-data.json");
+        if (!file.isFile()) return;
+        JSONObject snapshot = new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
+        JSONObject data = snapshot.optJSONObject("data");
+        if (data != null) {
+            JSONArray names = data.names();
+            if (names != null) for (int i = 0; i < names.length(); i++) {
+                String key = names.optString(i);
+                saveData(project, key, data.optString(key, ""));
+            }
+        }
+        JSONObject imported = snapshot.optJSONObject("project");
+        if (imported != null) {
+            JSONArray projects = readProjects();
+            boolean found = false;
+            for (int i = 0; i < projects.length(); i++) {
+                JSONObject item = projects.optJSONObject(i);
+                if (item != null && project.equals(item.optString("name"))) {
+                    item.put("packageName", imported.optString("packageName", "com.example." + safePackagePart(project)));
+                    item.put("appType", imported.optString("appType", "Other"));
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                JSONObject item = new JSONObject(imported.toString());
+                item.put("name", project);
+                item.put("packageName", "com.example." + safePackagePart(project));
+                projects.put(item);
+            }
+            preferences.edit().putString(PROJECTS, projects.toString()).apply();
+        }
+    }
 
     private String xmlEscape(String v) {
         return v.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;");
@@ -589,6 +636,8 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        try { restoreProjectDataSnapshot(root, project); }
+        catch (Exception e) { throw new IOException("Project data restore failed: " + e.getMessage(), e); }
     }
 
     private File libraryRoot() {
