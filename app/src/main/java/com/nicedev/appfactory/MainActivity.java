@@ -647,10 +647,22 @@ public class MainActivity extends Activity {
             report.append(ok ? "✓ " : "✗ ").append("Layout XML root structure\n"); checks++; if(ok) passed++;
         } catch (Exception e) { report.append("✗ Layout XML unreadable\n"); checks++; }
         try {
-            new JSONArray(readGeneratedText(root, "factory/dependencies.json"));
+            JSONArray dependencies = new JSONArray(readGeneratedText(root, "factory/dependencies.json"));
             new JSONObject(readGeneratedText(root, "factory/project-plan.json"));
             new JSONObject(readGeneratedText(root, "factory/project-data.json"));
             report.append("✓ Project metadata JSON files parse\n"); checks++; passed++;
+            int invalid = 0, duplicates = 0;
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < dependencies.length(); i++) {
+                String coordinate = dependencies.optString(i, "");
+                if (!isValidMavenCoordinate(coordinate)) invalid++;
+                else if (!seen.add(coordinate)) duplicates++;
+            }
+            boolean dependencyOk = invalid == 0 && duplicates == 0;
+            report.append(dependencyOk ? "✓ " : "✗ ").append("Dependency coordinates: ")
+                .append(dependencies.length()).append(" total, ").append(invalid).append(" invalid, ")
+                .append(duplicates).append(" duplicate\n");
+            checks++; if (dependencyOk) passed++;
         } catch (Exception e) { report.append("✗ Project metadata JSON parse failed: ").append(e.getMessage()).append("\n"); checks++; }
         report.append("\nFiles: ").append(found).append("/").append(paths.length)
             .append("  ·  Checks: ").append(passed).append("/").append(checks);
