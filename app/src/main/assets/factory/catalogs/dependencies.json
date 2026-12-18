@@ -1,0 +1,34 @@
+[
+  {
+    "coordinate": "androidx.core:core:1.15.0",
+    "purpose": "AndroidX core"
+  },
+  {
+    "coordinate": "androidx.appcompat:appcompat:1.7.0",
+    "purpose": "AppCompat UI"
+  },
+  {
+    "coordinate": "androidx.recyclerview:recyclerview:1.3.2",
+    "purpose": "Scrolling lists"
+  },
+  {
+    "coordinate": "androidx.constraintlayout:constraintlayout:2.2.0",
+    "purpose": "Constraint layouts"
+  },
+  {
+    "coordinate": "com.google.android.material:material:1.12.0",
+    "purpose": "Material widgets"
+  },
+  {
+    "coordinate": "androidx.room:room-runtime:2.6.1",
+    "purpose": "SQLite persistence"
+  },
+  {
+    "coordinate": "com.squareup.retrofit2:retrofit:2.11.0",
+    "purpose": "HTTP API client"
+  },
+  {
+    "coordinate": "com.squareup.okhttp3:okhttp:4.12.0",
+    "purpose": "HTTP networking"
+  }
+]

@@ -932,6 +932,7 @@ public class MainActivity extends Activity {
     private void openLibraries() {
         LinearLayout panel = vertical();
         panel.setPadding(dp(18), dp(8), dp(18), dp(4));
+        addActionTool(panel, "⬇  Install Expanded Starter Pack", "Merge bundled UI components into Nice Library without removing your entries.", v -> installExpandedLibraryPack());
         addActionTool(panel, "▦  Component Library", "Save and reuse common native UI patterns.", v -> openComponentLibrary());
         addActionTool(panel, "{ }  Code Snippet Library", "Store reusable Java code snippets.", v -> openSnippetLibrary());
         addActionTool(panel, "▧  Asset Library", "Import images, fonts, audio and other project resources.", v -> {
@@ -945,14 +946,42 @@ public class MainActivity extends Activity {
             .setNegativeButton("Close", null).show();
     }
 
+    private String readBundledText(String assetPath) throws IOException {
+        try (InputStream in = getAssets().open(assetPath); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            return out.toString("UTF-8");
+        }
+    }
+    private void installExpandedLibraryPack() {
+        try {
+            JSONArray bundled = new JSONArray(readBundledText("factory/catalogs/components.json"));
+            JSONArray existing = readLibraryItems("library_components");
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>();
+            for (int i=0;i<existing.length();i++) merged.add(existing.optString(i));
+            int before = merged.size();
+            for (int i=0;i<bundled.length();i++) { String entry=bundled.optString(i,"").trim(); if(!entry.isEmpty()) merged.add(entry); }
+            JSONArray result = new JSONArray(); for(String entry:merged) result.put(entry);
+            preferences.edit().putString("library_components",result.toString()).apply();
+            toast((merged.size()-before)+" new components added; "+merged.size()+" available.");
+            showLibraryEditor("Component Library","library_components","Component name / layout description");
+        } catch(Exception e) { toast("Starter pack could not be loaded: "+e.getMessage()); }
+    }
     private void openComponentLibrary() {
         JSONArray items = readLibraryItems("library_components");
         if (items.length() == 0) {
             String[] starter = {"Login screen layout", "Profile card", "Settings row", "Primary action button", "List item"};
             for (String s : starter) items.put(s);
-            preferences.edit().putString("library_components", items.toString()).apply();
         }
-        showLibraryEditor("Component Library", "library_components", "Component name / layout description");
+        try {
+            JSONArray bundled=new JSONArray(readBundledText("factory/catalogs/components.json"));
+            java.util.LinkedHashSet<String> merged=new java.util.LinkedHashSet<>();
+            for(int i=0;i<items.length();i++) merged.add(items.optString(i));
+            for(int i=0;i<bundled.length();i++) merged.add(bundled.optString(i));
+            items=new JSONArray(); for(String entry:merged) items.put(entry);
+        } catch(Exception ignored) { }
+        preferences.edit().putString("library_components",items.toString()).apply();
+        showLibraryEditor("Component Library","library_components","Component name / layout description");
     }
 
     private void openSnippetLibrary() {

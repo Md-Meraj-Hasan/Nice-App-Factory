@@ -1,0 +1,74 @@
+[
+  {
+    "category": "Business",
+    "name": "Company dashboard",
+    "screens": [
+      "Dashboard",
+      "Services",
+      "Customers",
+      "Invoices",
+      "Settings"
+    ]
+  },
+  {
+    "category": "Education",
+    "name": "Learning platform",
+    "screens": [
+      "Courses",
+      "Lessons",
+      "Quiz",
+      "Progress"
+    ]
+  },
+  {
+    "category": "Media",
+    "name": "Media library",
+    "screens": [
+      "Home",
+      "Browse",
+      "Player",
+      "Downloads"
+    ]
+  },
+  {
+    "category": "E-commerce",
+    "name": "Online shop",
+    "screens": [
+      "Home",
+      "Products",
+      "Cart",
+      "Checkout",
+      "Orders"
+    ]
+  },
+  {
+    "category": "Social",
+    "name": "Community app",
+    "screens": [
+      "Feed",
+      "Create post",
+      "Messages",
+      "Profile"
+    ]
+  },
+  {
+    "category": "Utility",
+    "name": "Utility toolkit",
+    "screens": [
+      "Home",
+      "Tools",
+      "History",
+      "Settings"
+    ]
+  },
+  {
+    "category": "Game",
+    "name": "Casual game",
+    "screens": [
+      "Home",
+      "Game",
+      "Pause",
+      "Results"
+    ]
+  }
+]
