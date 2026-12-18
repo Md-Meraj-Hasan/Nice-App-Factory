@@ -599,20 +599,71 @@ public class MainActivity extends Activity {
 
     private void inspectGeneratedProject(String project) {
         File root = generatedProjectFolder(project);
-        String[] paths = {"settings.gradle","build.gradle","gradle.properties","app/build.gradle","app/src/main/AndroidManifest.xml","app/src/main/java/" + findProject(project).optString("packageName","com.example.myapp").replace('.','/') + "/MainActivity.java","app/src/main/res/layout/activity_main.xml","factory/project-plan.json","factory/project-data.json"};
-        StringBuilder report = new StringBuilder("Generated project inspection\\n\\n");
+        JSONObject metadata = findProject(project);
+        String packageName = metadata == null ? "" : metadata.optString("packageName", "");
+        String packagePath = packageName.replace('.', '/');
+        String[] paths = {"settings.gradle","build.gradle","gradle.properties","app/build.gradle","app/src/main/AndroidManifest.xml","app/src/main/java/" + packagePath + "/MainActivity.java","app/src/main/res/layout/activity_main.xml","app/src/main/res/values/strings.xml","app/src/main/res/values/styles.xml","factory/dependencies.json","factory/project-plan.json","factory/project-data.json"};
+        StringBuilder report = new StringBuilder("Generated project inspection\n\n");
         int found = 0;
         for (String path : paths) {
             File file = new File(root, path);
             boolean ok = file.isFile() && file.length() > 0;
             if (ok) found++;
-            report.append(ok ? "✓ " : "✗ ").append(path).append(ok ? "  (" + file.length() + " bytes)" : "  missing").append("\\n");
+            report.append(ok ? "✓ " : "✗ ").append(path)
+                .append(ok ? "  (" + file.length() + " bytes)" : "  missing").append("\n");
         }
-        report.append("\\n").append(found).append("/").append(paths.length).append(" required files found.");
-        report.append("\\nThis is a file-structure inspection, not a Gradle build.");
+        int checks = 0, passed = 0;
+        report.append("\nConfiguration checks\n");
+        try {
+            String settings = readGeneratedText(root, "settings.gradle");
+            boolean ok = settings.contains("include ':app'") || settings.contains("include \":app\"");
+            report.append(ok ? "✓ " : "✗ ").append("Gradle includes :app module\n"); checks++; if(ok) passed++;
+        } catch (Exception e) { report.append("✗ Gradle settings unreadable\n"); checks++; }
+        try {
+            String appGradle = readGeneratedText(root, "app/build.gradle");
+            boolean ok = appGradle.contains("namespace '" + packageName + "'")
+                && appGradle.contains("applicationId '" + packageName + "'")
+                && appGradle.contains("compileSdk 35")
+                && appGradle.contains("sourceCompatibility JavaVersion.VERSION_17");
+            report.append(ok ? "✓ " : "✗ ").append("Application ID / namespace / SDK / Java 17 config\n"); checks++; if(ok) passed++;
+        } catch (Exception e) { report.append("✗ App Gradle config unreadable\n"); checks++; }
+        try {
+            String manifest = readGeneratedText(root, "app/src/main/AndroidManifest.xml");
+            boolean ok = manifest.contains("<manifest") && manifest.contains("<application")
+                && manifest.contains("android:name=\".MainActivity\"")
+                && manifest.contains("android:exported=\"true\"")
+                && manifest.contains("android.intent.action.MAIN")
+                && manifest.contains("android.intent.category.LAUNCHER");
+            report.append(ok ? "✓ " : "✗ ").append("Launcher manifest declarations\n"); checks++; if(ok) passed++;
+        } catch (Exception e) { report.append("✗ Manifest unreadable\n"); checks++; }
+        try {
+            String source = readGeneratedText(root, "app/src/main/java/" + packagePath + "/MainActivity.java");
+            boolean ok = packageName.equals(extractJavaPackage(source)) && source.contains("class MainActivity");
+            report.append(ok ? "✓ " : "✗ ").append("MainActivity package and class\n"); checks++; if(ok) passed++;
+        } catch (Exception e) { report.append("✗ MainActivity source unreadable\n"); checks++; }
+        try {
+            String layout = readGeneratedText(root, "app/src/main/res/layout/activity_main.xml");
+            boolean ok = layout.contains("<LinearLayout") && layout.contains("</LinearLayout>");
+            report.append(ok ? "✓ " : "✗ ").append("Layout XML root structure\n"); checks++; if(ok) passed++;
+        } catch (Exception e) { report.append("✗ Layout XML unreadable\n"); checks++; }
+        try {
+            new JSONArray(readGeneratedText(root, "factory/dependencies.json"));
+            new JSONObject(readGeneratedText(root, "factory/project-plan.json"));
+            new JSONObject(readGeneratedText(root, "factory/project-data.json"));
+            report.append("✓ Project metadata JSON files parse\n"); checks++; passed++;
+        } catch (Exception e) { report.append("✗ Project metadata JSON parse failed: ").append(e.getMessage()).append("\n"); checks++; }
+        report.append("\nFiles: ").append(found).append("/").append(paths.length)
+            .append("  ·  Checks: ").append(passed).append("/").append(checks);
+        report.append("\nThis is a static structure/configuration check, not a Gradle build or APK test.");
         new AlertDialog.Builder(this).setTitle("Project Inspector").setMessage(report.toString())
             .setNeutralButton("Generate / refresh", (d,w) -> generateNativeProject(project))
             .setPositiveButton("Close", null).show();
+    }
+
+    private String readGeneratedText(File root, String relativePath) throws IOException {
+        File file = new File(root, relativePath);
+        if (!file.isFile()) throw new IOException("Missing " + relativePath);
+        return new String(java.nio.file.Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
     }
 
     private void syncLibraryAssets(String project) {
@@ -1027,7 +1078,7 @@ public class MainActivity extends Activity {
         int versionCode=parseBoundedInt(loadData(project,"versionCode","1"),1,1,2000000000);
         int minSdk=parseBoundedInt(loadData(project,"minSdk","26"),26,21,35);
         int targetSdk=parseBoundedInt(loadData(project,"targetSdk","35"),35,minSdk,35);
-        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\\nandroid {\\n    namespace '"+pkg+"'\\n    compileSdk 35\\n    defaultConfig { applicationId '"+pkg+"'; minSdk "+minSdk+"; targetSdk "+targetSdk+"; versionCode "+versionCode+"; versionName '"+versionName+"' }\\n    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }\\n}\\n");
+        StringBuilder g=new StringBuilder("plugins { id 'com.android.application' }\nandroid {\n    namespace '"+pkg+"'\n    compileSdk 35\n    defaultConfig { applicationId '"+pkg+"'; minSdk "+minSdk+"; targetSdk "+targetSdk+"; versionCode "+versionCode+"; versionName '"+versionName+"' }\n    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }\n}\n");
         JSONArray a;
         try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
         if(a.length()>0) {
