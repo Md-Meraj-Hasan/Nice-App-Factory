@@ -1149,6 +1149,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void showDirectoryContents(File directory, String title) {
+        if (directory == null) { toast("Folder is unavailable."); return; }
+        if (!directory.exists() && !directory.mkdirs()) { toast("Could not open folder."); return; }
+        if (!directory.isDirectory()) { toast("Selected path is not a folder."); return; }
+        java.util.ArrayList<File> files = new java.util.ArrayList<>();
+        collectFiles(directory, files);
+        java.util.ArrayList<File> safeFiles = new java.util.ArrayList<>();
+        for (File file : files) {
+            try {
+                String base = directory.getCanonicalPath() + File.separator;
+                if (file.getCanonicalPath().startsWith(base) && file.isFile()) safeFiles.add(file);
+            } catch (IOException ignored) { }
+        }
+        if (safeFiles.isEmpty()) {
+            new AlertDialog.Builder(this).setTitle(title)
+                .setMessage("No imported files yet. Use Asset Library to import images, fonts, audio or other resources.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        String[] labels = new String[safeFiles.size()];
+        for (int i = 0; i < safeFiles.size(); i++) {
+            File file = safeFiles.get(i);
+            String relative = directory.toURI().relativize(file.toURI()).getPath();
+            labels[i] = relative + "  ·  " + formatFileSize(file.length());
+        }
+        new AlertDialog.Builder(this).setTitle(title + " · " + safeFiles.size() + " files")
+            .setItems(labels, (dialog, which) -> {
+                File selected = safeFiles.get(which);
+                String info = "Name: " + selected.getName()
+                    + "\\nSize: " + formatFileSize(selected.length())
+                    + "\\nPath: " + selected.getAbsolutePath()
+                    + "\\nType: " + (isEditableProjectText(selected) ? "Text file" : "Binary / media file");
+                new AlertDialog.Builder(this).setTitle(selected.getName()).setMessage(info)
+                    .setPositiveButton("OK", null).show();
+            })
+            .setNegativeButton("Close", null).show();
+    }
+
     private String formatFileSize(long bytes) {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format(java.util.Locale.ROOT, "%.1f KB", bytes / 1024.0);
