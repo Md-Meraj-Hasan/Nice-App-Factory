@@ -503,6 +503,7 @@ public class MainActivity extends Activity {
         String[] actions = {"Find in source", "Find and replace", "Auto-indent source", "Check braces and quotes"};
         new AlertDialog.Builder(this).setTitle("Code Tools").setItems(actions, (d, which) -> {
             String source = loadData(project, "source", defaultSource(project));
+            if (source.contains("package ")) source = source.replaceFirst("(?m)^package\\s+[A-Za-z_][A-Za-z0-9_.]*\\s*;", "package " + packageName + ";");
             if (which == 0 || which == 1) {
                 LinearLayout form = vertical(); form.setPadding(dp(16), dp(8), dp(16), 0);
                 EditText find = editor("Text to find", "", 2); form.addView(find);
@@ -588,55 +589,9 @@ public class MainActivity extends Activity {
     }
 
     private String defaultSource(String project) {
-        LinearLayout box = vertical();
-        box.setPadding(dp(18), dp(8), dp(18), 0);
-        EditText brief = editor("What should this app do?", loadData(project, "brief", ""), 5);
-        EditText screens = editor("Screens (one per line):\nHome\nSettings", loadData(project, "screens", "Home\nSettings"), 4);
-        EditText features = editor("Core features (one per line)", loadData(project, "features", ""), 4);
-        box.addView(text("APP IDEA & REQUIREMENTS", 11, accent, true));
-        box.addView(brief);
-        box.addView(text("SCREEN PLAN", 11, accent, true));
-        box.addView(screens);
-        box.addView(text("FEATURE PLAN", 11, accent, true));
-        box.addView(features);
-        new AlertDialog.Builder(this).setTitle("AI Architect · Project brief").setView(box)
-            .setNegativeButton("Cancel", null).setPositiveButton("Save plan", (d,w) -> {
-                saveData(project, "brief", brief.getText().toString());
-                saveData(project, "screens", screens.getText().toString());
-                saveData(project, "features", features.getText().toString());
-                toast("Project plan saved on this device.");
-            }).show();
-    }
-
-    private void openDesigner(String project) {
-        final String[] components = {"Text", "Button", "Text input", "Image", "Vertical container", "Horizontal container"};
-        JSONArray current;
-        try { current = new JSONArray(loadData(project, "design", "[]")); }
-        catch (JSONException e) { current = new JSONArray(); }
-        final JSONArray design = current;
-        String[] existing = new String[design.length()];
-        for (int i=0;i<design.length();i++) existing[i] = design.optString(i);
-        LinearLayout panel = vertical();
-        panel.setPadding(dp(18), dp(8), dp(18), 0);
-        panel.addView(text("SCREEN COMPONENTS", 11, accent, true));
-        TextView list = text(existing.length == 0 ? "No components yet." : android.text.TextUtils.join("\n", existing), 14, ink, false);
-        list.setPadding(0, dp(8), 0, dp(12));
-        panel.addView(list);
-        new AlertDialog.Builder(this).setTitle("Visual Designer · Native layout")
-            .setItems(components, (d,which) -> {
-                design.put(components[which]);
-                saveData(project, "design", design.toString());
-                openDesigner(project);
-            }).setView(panel).setNeutralButton("Clear all", (d,w) -> {
-                saveData(project, "design", "[]");
-                openDesigner(project);
-            }).setNegativeButton("Close", null).show();
-    }
-
-    private String defaultSource(String project) {
-        JSONObject p = findProject(project);
-        String pkg = p == null ? "com.example.myapp" : p.optString("packageName", "com.example.myapp");
-        return "package " + pkg + ";\n\nimport android.app.Activity;\nimport android.os.Bundle;\nimport android.widget.TextView;\n\npublic class MainActivity extends Activity {\n    @Override public void onCreate(Bundle state) {\n        super.onCreate(state);\n        TextView title = new TextView(this);\n        title.setText(\"" + project.replace("\\","").replace("\"","") + "\\nWelcome to your app!\");\n        title.setTextSize(24);\n        setContentView(title);\n    }\n}\n";
+        JSONObject p=findProject(project);
+        String pkg=p==null?"com.example.myapp":p.optString("packageName","com.example.myapp");
+        return "package "+pkg+";\n\nimport android.app.Activity;\nimport android.os.Bundle;\n\npublic class MainActivity extends Activity {\n    @Override public void onCreate(Bundle state) {\n        super.onCreate(state);\n        setContentView(R.layout.activity_main);\n    }\n}\n";
     }
 
     private void openCodeStudio(String project) {
