@@ -933,6 +933,8 @@ public class MainActivity extends Activity {
         LinearLayout panel = vertical();
         panel.setPadding(dp(18), dp(8), dp(18), dp(4));
         addActionTool(panel, "⬇  Install Expanded Starter Pack", "Merge bundled UI components into Nice Library without removing your entries.", v -> installExpandedLibraryPack());
+        addActionTool(panel, "{ }  Install Java Snippet Pack", "Add reusable Java examples to Code Studio without deleting your snippets.", v -> installBundledSnippets());
+        addActionTool(panel, "▦  Browse App Templates", "Apply a starter plan to the active project.", v -> { if (activeProjectName == null || activeProjectName.trim().isEmpty()) toast("Open a project first."); else applyProjectTemplate(activeProjectName); });
         addActionTool(panel, "▦  Component Library", "Save and reuse common native UI patterns.", v -> openComponentLibrary());
         addActionTool(panel, "{ }  Code Snippet Library", "Store reusable Java code snippets.", v -> openSnippetLibrary());
         addActionTool(panel, "▧  Asset Library", "Import images, fonts, audio and other project resources.", v -> {
@@ -982,6 +984,27 @@ public class MainActivity extends Activity {
         } catch(Exception ignored) { }
         preferences.edit().putString("library_components",items.toString()).apply();
         showLibraryEditor("Component Library","library_components","Component name / layout description");
+    }
+
+    private void installBundledSnippets() {
+        try {
+            JSONArray bundled = new JSONArray(readBundledText("factory/catalogs/snippets.json"));
+            JSONArray existing = readLibraryItems("library_snippets");
+            java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>();
+            for (int i=0;i<existing.length();i++) merged.add(existing.optString(i));
+            int before = merged.size();
+            for (int i=0;i<bundled.length();i++) {
+                JSONObject item=bundled.optJSONObject(i); if(item==null) continue;
+                String title=item.optString("title","Java snippet").trim();
+                String language=item.optString("language","java").trim();
+                String code=item.optString("code","").trim();
+                if(!code.isEmpty()) merged.add("// "+title+" ["+language+"]\\n"+code);
+            }
+            JSONArray result=new JSONArray(); for(String entry:merged) result.put(entry);
+            preferences.edit().putString("library_snippets",result.toString()).apply();
+            toast((merged.size()-before)+" new snippets added; "+merged.size()+" available.");
+            showLibraryEditor("Code Snippet Library","library_snippets","Snippet name and Java code");
+        } catch(Exception e) { toast("Snippet pack could not be loaded: "+e.getMessage()); }
     }
 
     private void openSnippetLibrary() {

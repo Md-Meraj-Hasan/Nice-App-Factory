@@ -1,0 +1,52 @@
+[
+  {
+    "title": "Button click listener",
+    "language": "java",
+    "code": "button.setOnClickListener(v -> { /* Handle button tap */ });"
+  },
+  {
+    "title": "Toast message",
+    "language": "java",
+    "code": "Toast.makeText(this, \"Done\", Toast.LENGTH_SHORT).show();"
+  },
+  {
+    "title": "Open another Activity",
+    "language": "java",
+    "code": "Intent intent = new Intent(this, NextActivity.class); startActivity(intent);"
+  },
+  {
+    "title": "Read text input",
+    "language": "java",
+    "code": "String value = editText.getText().toString().trim();"
+  },
+  {
+    "title": "Save preference",
+    "language": "java",
+    "code": "getSharedPreferences(\"app_prefs\", MODE_PRIVATE).edit().putString(\"key\", value).apply();"
+  },
+  {
+    "title": "Read JSON value",
+    "language": "java",
+    "code": "JSONObject object = new JSONObject(jsonText); String name = object.optString(\"name\", \"\");"
+  },
+  {
+    "title": "Confirmation dialog",
+    "language": "java",
+    "code": "new AlertDialog.Builder(this).setTitle(\"Confirm\").setMessage(\"Continue?\").setNegativeButton(\"Cancel\", null).setPositiveButton(\"Yes\", (dialog, which) -> { }).show();"
+  },
+  {
+    "title": "Background task",
+    "language": "java",
+    "code": "ExecutorService executor = Executors.newSingleThreadExecutor(); executor.execute(() -> { runOnUiThread(() -> { }); });"
+  },
+  {
+    "title": "Check permission",
+    "language": "java",
+    "code": "if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) { /* granted */ }"
+  },
+  {
+    "title": "RecyclerView setup note",
+    "language": "java",
+    "code": "// Attach a LayoutManager and RecyclerView.Adapter before showing list data."
+  }
+]
