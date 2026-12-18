@@ -217,8 +217,7 @@ public class MainActivity extends Activity {
             card.setClickable(true);
             card.setFocusable(true);
             card.setOnClickListener(v -> openWorkspace(name));
-            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-            cardParams.bottomMargin = dp(10);
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);            cardParams.bottomMargin = dp(10);
             projectList.addView(card, cardParams);
         }
     }
@@ -437,8 +436,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyProjectTemplate(String project) {
-        String[] names = {"Business / Company", "Education / Courses", "Media / Video", "E-commerce / Shop", "Social / Community", "Utility / Tools", "Game / Casual"};
-        new AlertDialog.Builder(this).setTitle("Choose a starter template").setItems(names, (d, which) -> {
+        String[] names = {"Business / Company", "Education / Courses", "Media / Video", "E-commerce / Shop", "Social / Community", "Utility / Tools", "Game / Casual"};        new AlertDialog.Builder(this).setTitle("Choose a starter template").setItems(names, (d, which) -> {
             String brief, screens, features, schema, rules;
             JSONArray design = new JSONArray();
             if (which == 0) {
@@ -520,11 +518,35 @@ public class MainActivity extends Activity {
         manageScreens(project);
     }
 
+    private void openDesigner(String project) {
+        final String[] components = {"Text", "Button", "Text input", "Image", "Vertical container", "Horizontal container"};
+        JSONArray current;
+        try { current = new JSONArray(loadData(project, "design", "[]")); }
+        catch (JSONException e) { current = new JSONArray(); }
+        final JSONArray design = current;
+        String[] existing = new String[design.length()];
+        for (int i = 0; i < design.length(); i++) existing[i] = design.optString(i);
+        LinearLayout panel = vertical();
+        panel.setPadding(dp(18), dp(8), dp(18), 0);
+        panel.addView(text("SCREEN COMPONENTS", 11, accent, true));
+        TextView list = text(existing.length == 0 ? "No components yet." : android.text.TextUtils.join("\n", existing), 14, ink, false);
+        list.setPadding(0, dp(8), 0, dp(12));
+        panel.addView(list);
+        new AlertDialog.Builder(this).setTitle("Visual Designer · Native layout")
+            .setItems(components, (d, which) -> {
+                design.put(components[which]);
+                saveData(project, "design", design.toString());
+                openDesigner(project);
+            }).setView(panel).setNeutralButton("Clear all", (d, w) -> {
+                saveData(project, "design", "[]");
+                openDesigner(project);
+            }).setNegativeButton("Close", null).show();
+    }
+
     private void openCodeTools(String project) {
         String[] actions = {"Find in source", "Find and replace", "Auto-indent source", "Check braces and quotes"};
         new AlertDialog.Builder(this).setTitle("Code Tools").setItems(actions, (d, which) -> {
             String source = loadData(project, "source", defaultSource(project));
-            if (source.contains("package ")) source = source.replaceFirst("(?m)^package\\s+[A-Za-z_][A-Za-z0-9_.]*\\s*;", "package " + packageName + ";");
             if (which == 0 || which == 1) {
                 LinearLayout form = vertical(); form.setPadding(dp(16), dp(8), dp(16), 0);
                 EditText find = editor("Text to find", "", 2); form.addView(find);
@@ -657,8 +679,7 @@ public class MainActivity extends Activity {
         if (p != null) { report.append("✓ Project metadata found\\n"); passed++; } else report.append("✗ Project metadata missing\\n");
         if (pkg.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) { report.append("✓ Application ID format valid\\n"); passed++; } else report.append("✗ Application ID invalid\\n");
         if (source.contains("class MainActivity") && source.contains("onCreate")) { report.append("✓ MainActivity structure found\\n"); passed++; } else report.append("✗ MainActivity structure incomplete\\n");
-        if (source.contains("package ")) { report.append("✓ Java package declaration found\\n"); passed++; } else report.append("✗ Java package declaration missing\\n");
-        if (!brief.trim().isEmpty()) { report.append("✓ App brief saved\\n"); passed++; } else report.append("! App brief not written yet\\n");
+        if (source.contains("package ")) { report.append("✓ Java package declaration found\\n"); passed++; } else report.append("✗ Java package declaration missing\\n");        if (!brief.trim().isEmpty()) { report.append("✓ App brief saved\\n"); passed++; } else report.append("! App brief not written yet\\n");
         report.append("\\nResult: ").append(passed).append("/").append(total).append(" checks passed.\\nThese are source/metadata checks, not a Java compile or APK test.");
         new AlertDialog.Builder(this).setTitle("Test & Repair · Check report").setMessage(report.toString()).setPositiveButton("OK", null).show();
     }
@@ -877,8 +898,7 @@ public class MainActivity extends Activity {
             }
         }
         try { restoreProjectDataSnapshot(root, project); }
-        catch (Exception e) { throw new IOException("Project data restore failed: " + e.getMessage(), e); }
-    }
+        catch (Exception e) { throw new IOException("Project data restore failed: " + e.getMessage(), e); }    }
 
     private File libraryRoot() {
         File root = new File(getFilesDir(), "nice-library");
@@ -1097,8 +1117,7 @@ public class MainActivity extends Activity {
             .setPositiveButton("OK", null).show();
     }
 
-    private void toast(String message) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
+    private void toast(String message) {        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void addActionTool(LinearLayout parent, String title, String description, View.OnClickListener action) {
