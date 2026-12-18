@@ -59,3 +59,10 @@ The next major blocks are persistent project source/resource storage, native scr
 ## Current native project workflow
 
 The workspace now includes saved app briefs, screen/component plans, editable Java activity source, data schema/workflow notes, structural project checks, and a native Android Gradle project exporter. Exported project files are stored in the app's private `files/generated-projects/` directory. The exporter creates source/configuration files; it does not yet compile or sign an APK on-device. The GitHub Actions workflow separately builds the factory app's debug APK.
+
+## Libraries and project files
+
+- Project File Manager lists generated Gradle, manifest, Java and project-plan files and provides text previews.
+- Nice Library includes reusable component entries and a Java code snippet collection.
+- Asset Library imports user-selected files through Android's document picker into app-private storage (`files/nice-library/assets`).
+- Imported assets are stored locally; automatic asset-to-layout wiring and full project ZIP export are future implementation steps.
