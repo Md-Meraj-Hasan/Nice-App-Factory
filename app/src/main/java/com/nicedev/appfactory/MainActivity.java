@@ -1083,9 +1083,9 @@ public class MainActivity extends Activity {
         JSONArray a;
         try { a=new JSONArray(loadData(project,"dependencies","[]")); } catch(JSONException e){a=new JSONArray();}
         if(a.length()>0) {
-            g.append("dependencies {\\n");
-            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\\n");}
-            g.append("}\\n");
+            g.append("dependencies {\n");
+            for(int i=0;i<a.length();i++){String c=a.optString(i,"");if(c.matches("[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+-]+"))g.append("    implementation '").append(c).append("'\n");}
+            g.append("}\n");
         }
         return g.toString();
     }
