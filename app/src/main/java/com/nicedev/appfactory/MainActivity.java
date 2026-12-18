@@ -929,6 +929,8 @@ public class MainActivity extends Activity {
                     }
                 }
                 preferences.edit().putString(PROJECTS, items.toString()).apply();
+                transferProjectData(oldName, newName);
+                moveProjectFolder(oldName, newName);
                 renderHome();
             }).show();
     }
@@ -946,6 +948,8 @@ public class MainActivity extends Activity {
             items.put(clone);
         } catch (JSONException ignored) { return; }
         preferences.edit().putString(PROJECTS, items.toString()).apply();
+        copyProjectData(project, copy);
+        copyProjectFolder(project, copy);
         renderHome();
     }
 
@@ -957,7 +961,83 @@ public class MainActivity extends Activity {
             if (obj != null && !project.equals(obj.optString("name"))) kept.put(obj);
         }
         preferences.edit().putString(PROJECTS, kept.toString()).apply();
+        clearProjectData(project);
+        deleteProjectFolder(project);
         renderHome();
+    }
+
+    private String[] projectDataFields() {
+        return new String[]{"brief","screens","features","source","design","schema","rules","dependencies"};
+    }
+
+    private void transferProjectData(String from, String to) {
+        SharedPreferences.Editor edit = preferences.edit();
+        for (String field : projectDataFields()) {
+            String value = loadData(from, field, null);
+            if (value != null) edit.putString(dataKey(to, field), value);
+            edit.remove(dataKey(from, field));
+        }
+        edit.apply();
+    }
+
+    private void copyProjectData(String from, String to) {
+        SharedPreferences.Editor edit = preferences.edit();
+        for (String field : projectDataFields()) {
+            String value = loadData(from, field, null);
+            if (value != null) edit.putString(dataKey(to, field), value);
+        }
+        edit.apply();
+    }
+
+    private void clearProjectData(String project) {
+        SharedPreferences.Editor edit = preferences.edit();
+        for (String field : projectDataFields()) edit.remove(dataKey(project, field));
+        edit.apply();
+    }
+
+    private File generatedProjectFolder(String project) {
+        return new File(new File(getFilesDir(), "generated-projects"), safePackagePart(project));
+    }
+
+    private void moveProjectFolder(String from, String to) {
+        File oldFolder = generatedProjectFolder(from), newFolder = generatedProjectFolder(to);
+        if (oldFolder.exists() && !newFolder.exists()) oldFolder.renameTo(newFolder);
+    }
+
+    private void copyProjectFolder(String from, String to) {
+        copyDirectory(generatedProjectFolder(from), generatedProjectFolder(to));
+    }
+
+    private void copyDirectory(File from, File to) {
+        if (from == null || !from.exists()) return;
+        if (from.isDirectory()) {
+            if (!to.exists()) to.mkdirs();
+            File[] children = from.listFiles();
+            if (children != null) for (File child : children) copyDirectory(child, new File(to, child.getName()));
+        } else {
+            try (InputStream in = new FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
+                byte[] buffer = new byte[8192]; int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            } catch (IOException ignored) { }
+        }
+    }
+
+    private void deleteProjectFolder(String project) {
+        File folder = generatedProjectFolder(project);
+        if (!folder.exists()) return;
+        File[] children = folder.listFiles();
+        if (children != null) for (File child : children) {
+            if (child.isDirectory()) deleteDirectory(child);
+            else child.delete();
+        }
+        folder.delete();
+    }
+
+    private void deleteDirectory(File folder) {
+        if (folder == null || !folder.exists()) return;
+        File[] children = folder.listFiles();
+        if (children != null) for (File child : children) deleteDirectory(child);
+        folder.delete();
     }
 
     @Override public void onBackPressed() {
